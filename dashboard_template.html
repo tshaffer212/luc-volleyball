@@ -7998,6 +7998,186 @@ function setSM(k, v) { scoutMap[k] = v; smRefresh(); }
 //   by set type, by rotation), passing zone tables, pass-to-set grids + Pass & Hit (passing is split vs spin /
 //   vs float / total)
 // It prints what the Team report shows, with its current filters (Season, setting breakdown filters).
+// =========================== SCOUTING: SERVE PLAN (4th report) ===========================
+// Where to serve the opponent in each rotation and with which serve, from their serve-receive rows
+// (opp_rotation_stats[opp].players.oth R rows: [fi, player, rot, 'R', pass eval, zone passed, eval of their first
+// attack after the pass ('' = none), serve type Q / M / H, red zone]). Follows the Season, Matches and red zone filters.
+// Target = passer + serve type (5+ serves) with the lowest first-ball sideout after his pass, pulled toward the
+// team rate on small samples (+10 serves at the team rate), minus half his pass-error (ace) rate; zone = where that
+// passer passed worst (3+). "Our servers" (coach dashboard only; the player portal never shows teammates' numbers)
+// = our latest season's jump spin (SQ) / jump float (SM) servers with 15+ serves of that type.
+const SVP_FLOAT = '#5b8fb9';
+const SVP_ROWS = [['1', '6', '5'], ['9', '8', '7'], ['2', '3', '4']];   // their court from our side, net at the bottom
+function svpGroup(t) { return t === 'Q' ? 'spin' : (t === 'M' || t === 'H') ? 'float' : ''; }
+function svpStats(rows, tf) {
+  const n = rows.length; if (!n) return null;
+  const ev = {}; let k = 0, e = 0, ins = 0;
+  rows.forEach(r => { ev[r[4]] = (ev[r[4]] || 0) + 1; if (r[6] === '#') k++; if (r[4] === '=') e++; if (r[4] === '#' || r[4] === '+') ins++; });
+  return { n, avg: passAvgFromEvals(ev, n), fbso: Math.round(k / n * 100), ace: Math.round(e / n * 100), ins: Math.round(ins / n * 100),
+           score: (k + 10 * tf) / (n + 10) - 0.5 * e / n };
+}
+function svpLast(nm) { const p = String(nm || '').trim().split(/\s+/); return p.length > 1 ? p.slice(1).join(' ') : p[0] || ''; }
+function svpOurServers() {
+  if (window.SCOUT_APP) return null;                                       // player portal: never teammates' numbers
+  const ps = DATA.player_season || {}; if (!Object.keys(ps).length) return null;
+  const seasons = orderedSeasons().filter(se => Object.keys(ps).some(k => k.endsWith('|' + se)));
+  const se = seasons[seasons.length - 1]; if (!se) return null;
+  const roster = DATA.players_by_season?.[se] || {}, out = [];
+  for (const [pn, p] of Object.entries(roster)) {
+    if (isVirt(pn)) continue;
+    const sk = ps[`${pn}|${se}`]?.skills || {};
+    for (const [key, type] of [['SQ', 'spin'], ['SM', 'float']]) {
+      const s = sk[key]; if (!s || s.attempts < 15) continue;
+      const n = s.attempts, ev = s.evals || {};
+      out.push({ pn, name: p.name || '#' + pn, type, n, ace: (ev['#'] || 0) / n * 100, err: (ev['='] || 0) / n * 100 });
+    }
+  }
+  out.sort((a, b) => (b.ace - 0.5 * b.err) - (a.ace - 0.5 * a.err));
+  return { season: se, list: out };
+}
+function svpData(name) {
+  const rs = DATA.opp_rotation_stats?.[name]; const P = rs?.players; if (!P) return null;
+  const files = rs.setting?.files || [], names = rs.setting?.names || {}, pos = rs.starts?.pos || {};
+  const rz = scRZ();
+  const R = (P.oth || []).filter(r => r[3] === 'R' && scFileOk(r[0], files) && (!rz || r[8]));
+  if (!R.length) return { R, empty: true };
+  const tf = R.filter(r => r[6] === '#').length / R.length;
+  const team = { all: svpStats(R, tf), spin: svpStats(R.filter(r => svpGroup(r[7]) === 'spin'), tf), float: svpStats(R.filter(r => svpGroup(r[7]) === 'float'), tf) };
+  const cnt = {}; R.forEach(r => { cnt[r[1]] = (cnt[r[1]] || 0) + 1; });
+  const passers = Object.entries(cnt).filter(([, n]) => n >= 10).sort((a, b) => b[1] - a[1]).slice(0, 7).map(([pn]) => {
+    const mine = R.filter(r => r[1] === pn);
+    return { pn, name: names[pn] || '', pos: pos[pn] || '', all: svpStats(mine, tf),
+             spin: svpStats(mine.filter(r => svpGroup(r[7]) === 'spin'), tf), float: svpStats(mine.filter(r => svpGroup(r[7]) === 'float'), tf) };
+  });
+  const rots = [1, 2, 3, 4, 5, 6].map(rot => {
+    const rr = R.filter(r => r[2] === rot), cands = [];
+    const who = [...new Set(rr.map(r => r[1]))];
+    for (const pn of who) for (const g of ['spin', 'float']) {
+      const sub = rr.filter(r => r[1] === pn && svpGroup(r[7]) === g), s = svpStats(sub, tf);
+      if (!s || s.n < 5) continue;
+      const zs = [...new Set(sub.map(r => r[5]).filter(Boolean))].map(z => [z, svpStats(sub.filter(r => r[5] === z), tf)]).filter(([, v]) => v.n >= 3);
+      zs.sort((a, b) => a[1].score - b[1].score);
+      cands.push(Object.assign({ pn, name: names[pn] || '', pos: pos[pn] || '', g, zone: zs.length ? zs[0][0] : '' }, s));
+    }
+    cands.sort((a, b) => a.score - b.score);
+    const zones = {}; '123456789'.split('').forEach(z => { const s = svpStats(rr.filter(r => r[5] === z), tf); if (s) zones[z] = s; });
+    return { rot, all: svpStats(rr, tf), spin: svpStats(rr.filter(r => svpGroup(r[7]) === 'spin'), tf), float: svpStats(rr.filter(r => svpGroup(r[7]) === 'float'), tf),
+             zones, t: cands[0] || null, alt: cands[1] || null, avoid: cands.length > 2 ? cands[cands.length - 1] : null };
+  });
+  return { R, team, passers, rots, ours: svpOurServers() };
+}
+function svpCourt(zones, target, teamFb, rot) {
+  const W = 150, cw = 44, ch = 38, ox = 9, oy = 6, net = oy + 3 * ch + 2;
+  let s = `<svg viewBox="0 0 ${W} 200" width="150" height="200" style="flex:none;display:block">`;
+  s += `<rect x="${ox}" y="${oy}" width="${3 * cw}" height="${3 * ch}" fill="#fff" stroke="#8c8577" stroke-width="1.5"/>`;
+  let tx = null, ty = null;
+  SVP_ROWS.forEach((row, ri) => row.forEach((z, ci) => {
+    const zz = zones[z], X = ox + ci * cw, Y = oy + ri * ch, ok = zz && zz.n >= 5;
+    const k = ok ? Math.max(0, Math.min(1, (teamFb + 15 - zz.fbso) / 30)) : 0, dark = ok && zz.fbso <= teamFb - 8;
+    s += `<rect x="${X + 1}" y="${Y + 1}" width="${cw - 2}" height="${ch - 2}" fill="${ok ? MAROON : '#faf8f4'}"${ok ? ` fill-opacity="${(0.08 + k * 0.6).toFixed(2)}"` : ''}/>`;
+    s += `<text x="${X + 4}" y="${Y + 11}" font-size="9" fill="${dark ? '#f3e3e8' : '#9a958c'}">${z}</text>`;
+    if (ok) s += `<text x="${X + cw / 2}" y="${Y + 24}" font-size="11" font-weight="600" text-anchor="middle" fill="${dark ? '#fff' : '#1c1b19'}">${zz.fbso}%</text>`
+      + `<text x="${X + cw / 2}" y="${Y + 34}" font-size="8.5" text-anchor="middle" fill="${dark ? '#f3e3e8' : '#6b6760'}">${zz.n}</text>`;
+    if (z === target) { tx = X + cw / 2; ty = Y + ch / 2; s += `<rect x="${X + 1.5}" y="${Y + 1.5}" width="${cw - 3}" height="${ch - 3}" fill="none" stroke="#1c1b19" stroke-width="2.5"/>`; }
+  }));
+  s += `<rect x="${ox - 4}" y="${net}" width="${3 * cw + 8}" height="4" fill="#1c1b19"/><text x="${ox + 1.5 * cw}" y="${net + 16}" font-size="9" text-anchor="middle" fill="#9a958c" letter-spacing="1">NET - OUR SIDE BELOW</text>`;
+  const sx = ox + 3 * cw - 6, sy = 192;
+  s += `<circle cx="${sx}" cy="${sy}" r="5" fill="${MAROON}"/><text x="${sx - 9}" y="${sy + 3}" font-size="9" text-anchor="end" fill="${MAROON}">serve</text>`;
+  if (tx !== null) s += `<defs><marker id="svpah${rot}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${MAROON}"/></marker></defs>`
+    + `<path d="M${sx} ${sy - 6} Q ${(sx + tx) / 2 + 22} ${(sy + ty) / 2 + 10} ${tx + 8} ${ty + ch / 2 + 1}" fill="none" stroke="${MAROON}" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#svpah${rot})"/>`;
+  return s + '</svg>';
+}
+function svpPasserChart(D, c) {          // c = compact (one-page PDF): one line per passer, thin bars
+  const P = c ? D.passers.slice(0, 5) : D.passers, W = 540, rowH = c ? 24 : 46, L = 150, max = Math.max(60, ...P.flatMap(p => [p.spin?.fbso || 0, p.float?.fbso || 0]).map(v => Math.ceil((v + 10) / 10) * 10));
+  const H = P.length * rowH + 24, x = v => L + (v / max) * (W - L - 110);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;max-width:${W}px">`;
+  for (let t = 0; t <= max; t += 10) s += `<line x1="${x(t)}" y1="4" x2="${x(t)}" y2="${H - 18}" stroke="#eee9df"/><text x="${x(t)}" y="${H - 4}" font-size="10" text-anchor="middle" fill="#9a958c">${t}%</text>`;
+  P.forEach((p, i) => {
+    const y = 8 + i * rowH;
+    s += c ? `<text x="0" y="${y + 12}" font-size="12" font-weight="600" fill="#1c1b19">#${p.pn} ${svpLast(p.name)} <tspan font-size="10" font-weight="400" fill="#6b6760">${p.pos ? p.pos + ', ' : ''}${p.all.n}</tspan></text>`
+      : `<text x="0" y="${y + 15}" font-size="13" font-weight="600" fill="#1c1b19">#${p.pn} ${svpLast(p.name)}</text><text x="0" y="${y + 31}" font-size="11" fill="#6b6760">${p.pos ? p.pos + ', ' : ''}${p.all.n} passes</text>`;
+    const bh = c ? 8 : 13;
+    [['spin', MAROON, 0], ['float', SVP_FLOAT, c ? 10 : 17]].forEach(([k, col, dy]) => { const v = p[k]; if (!v) return;
+      s += `<rect x="${L}" y="${y + dy + 2}" width="${Math.max(1, x(v.fbso) - L)}" height="${bh}" fill="${col}"/><text x="${x(v.fbso) + 5}" y="${y + dy + (c ? 9.5 : 13)}" font-size="${c ? 9.5 : 11}" fill="#1c1b19">${v.fbso}% <tspan fill="#9a958c">(${v.n}, ${v.avg.toFixed(2)})</tspan></text>`; });
+  });
+  s += `<line x1="${x(D.team.all.fbso)}" y1="4" x2="${x(D.team.all.fbso)}" y2="${H - 18}" stroke="#1c1b19" stroke-dasharray="4 3"/></svg>`;
+  return s;
+}
+function svpServerChart(O, c) {
+  const S = O.list.slice(0, c ? 6 : 9), W = 470, rowH = c ? 21 : 30, L = 150, max = Math.max(30, ...S.map(v => Math.ceil(Math.max(v.ace, v.err) / 10) * 10 + 5));
+  const H = S.length * rowH + 22, x = v => L + (v / max) * (W - L - 80);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;max-width:${W}px">`;
+  for (let t = 0; t <= max; t += 10) s += `<line x1="${x(t)}" y1="2" x2="${x(t)}" y2="${H - 16}" stroke="#eee9df"/><text x="${x(t)}" y="${H - 3}" font-size="10" text-anchor="middle" fill="#9a958c">${t}%</text>`;
+  S.forEach((v, i) => { const y = 4 + i * rowH;
+    s += (c ? `<text x="0" y="${y + 12}" font-size="12" font-weight="600" fill="#1c1b19">#${v.pn} ${svpLast(v.name)} <tspan font-size="10" font-weight="400" fill="#6b6760">${v.type}</tspan></text>`
+            : `<text x="0" y="${y + 12}" font-size="12" font-weight="600" fill="#1c1b19">#${v.pn} ${svpLast(v.name)}</text><text x="0" y="${y + 24}" font-size="10.5" fill="#6b6760">${v.type === 'spin' ? 'jump spin' : 'jump float'}, ${v.n} serves</text>`)
+      + `<rect x="${L}" y="${y + 2}" width="${Math.max(1, x(v.ace) - L)}" height="${c ? 7 : 10}" fill="#1c1b19"/><rect x="${L}" y="${y + (c ? 10 : 14)}" width="${Math.max(1, x(v.err) - L)}" height="${c ? 7 : 10}" fill="#d9a7a1"/>`
+      + `<text x="${x(Math.max(v.ace, v.err)) + 6}" y="${y + (c ? 12 : 16)}" font-size="${c ? 9.5 : 11}" fill="#1c1b19">${v.ace.toFixed(1)}% / ${v.err.toFixed(1)}%</text>`; });
+  return s + '</svg>';
+}
+function svpParts(name, c) {       // c = compact (one-page PDF): shorter strip and charts, the rotation cards get the room
+  const D = svpData(name);
+  if (!D) return { empty: '<div class="empty">No serve-receive data for this opponent.</div>' };
+  if (D.empty) return { empty: '<div class="empty">No passes with these filters.</div>' };
+  const T = D.team, F = T.float, Sp = T.spin;
+  const tile = (l, v, s, i) => `<div style="flex:1;min-width:170px;padding:${c ? '7px 12px' : '14px 16px'};background:var(--surface);${i ? 'border-left:1px solid var(--border);' : ''}"><div style="font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--text-muted)">${l}</div><div style="font-family:var(--serif);font-size:${c ? 20 : 28}px;font-weight:700;line-height:1.1;margin-top:${c ? 2 : 4}px">${v}</div><div style="font-size:${c ? 11 : 12}px;color:var(--text-muted);margin-top:${c ? 2 : 4}px">${s}</div></div>`;
+  const st = (s, lbl) => s ? `${s.fbso}% first-ball sideout, ${s.ins}% in system, ${s.ace}% aces (${s.n} ${lbl})` : 'no passes';
+  const lead = Sp && F ? (Sp.score <= F.score ? 'Lead with jump spin' : 'Lead with float') : Sp ? 'Jump spin only so far' : 'Float only so far';
+  const strip = `<div style="display:flex;flex-wrap:wrap;border:1px solid var(--border);margin-bottom:${c ? 10 : 18}px">`
+    + tile('vs Jump spin - pass avg', Sp ? Sp.avg.toFixed(2) : '-', st(Sp, 'passes'), 0)
+    + tile('vs Float - pass avg', F ? F.avg.toFixed(2) : '-', st(F, 'passes'), 1)
+    + tile('Total - pass avg', T.all.avg.toFixed(2), st(T.all, 'passes'), 1)
+    + tile('Plan', `<span style="font-size:19px;color:var(--maroon)">${lead}</span>`, 'the cards below show where the other serve works better', 1) + '</div>';
+  const sec = (t, sub) => `<div style="font-family:var(--serif);font-size:18px;font-weight:700;margin:6px 0 2px">${t}</div><div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">${sub}</div>`;
+  const leg = items => `<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text-muted);margin-bottom:6px">${items.map(([c, l, dash]) => `<span><span style="display:inline-block;width:11px;height:11px;vertical-align:-1px;margin-right:4px;${dash ? 'border-left:2px dashed #1c1b19' : 'background:' + c}"></span>${l}</span>`).join('')}</div>`;
+  const who = `<div>${sec('Who to serve', "Their first-ball sideout after each passer's pass, by serve type (lower = better target); (serves, pass avg)")}`
+    + leg([[MAROON, 'vs jump spin'], [SVP_FLOAT, 'vs float'], ['', 'team average', true]]) + (D.passers.length ? svpPasserChart(D, c) : '<div class="empty">No passer with 10+ passes.</div>') + '</div>';
+  const ours = D.ours && D.ours.list.length ? `<div>${sec('Our servers', `${D.ours.season}, 15+ serves of that type`)}` + leg([['#1c1b19', 'ace %'], ['#d9a7a1', 'error %']]) + svpServerChart(D.ours, c) + '</div>' : '';
+  const best = g => D.ours ? D.ours.list.filter(s => s.type === g).slice(0, 2).map(s => `#${s.pn} ${svpLast(s.name)} (${s.ace.toFixed(1)}% / ${s.err.toFixed(1)}%)`).join(', ') : '';
+  const card = r => {
+    const t = r.t, fl = t && t.g === 'float', one = c => `${c.g === 'float' ? 'float' : 'spin'} at #${c.pn} ${svpLast(c.name)} - ${c.avg.toFixed(2)}, ${c.fbso}% (${c.n})`;
+    const box = (l, s, u) => `<span style="flex:1;border:1px solid var(--rule);padding:4px 6px;font-size:11px;color:var(--text-muted)">${l}<b style="display:block;font-size:13px;color:var(--text)">${s ? (u === 'avg' ? s.avg.toFixed(2) : s.fbso + '%') : '-'}</b>${s ? s.n + (u === 'avg' ? ' passes' : ' serves') : ''}</span>`;
+    const head = `<div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-family:var(--serif);font-size:18px">Rotation ${r.rot}</b><span style="font-size:12px;color:var(--text-muted)">${r.all ? `they side out ${r.all.fbso}% first ball` : 'no passes'}</span></div>`;
+    const body = t ? `<div style="display:flex;gap:12px;margin-top:8px">${svpCourt(r.zones, t.zone, T.all.fbso, r.rot)}<div style="min-width:0">
+        <span style="display:inline-block;font-size:11px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;padding:2px 7px;border:1px solid ${fl ? SVP_FLOAT : MAROON};color:${fl ? '#2f5f86' : MAROON};border-radius:3px">${fl ? 'Float' : 'Jump spin'}</span>
+        <div style="font-family:var(--serif);font-size:17px;font-weight:700;margin:6px 0 2px;line-height:1.2">#${t.pn} ${t.name || ''}</div>
+        <div style="font-size:12px;color:var(--text-muted);line-height:1.55">${t.pos ? t.pos + ', ' : ''}zone ${t.zone || '-'}<br><b style="color:var(--text)">${t.avg.toFixed(2)}</b> pass avg, <b style="color:var(--text)">${t.fbso}%</b> sideout, <b style="color:var(--text)">${t.ace}%</b> aces<br>${t.n} serves${t.n < 10 ? ' <span style="color:#8a5a00;font-weight:600;font-size:11px">small sample</span>' : ''}</div>
+        ${best(t.g) ? `<div style="font-size:12px;color:var(--text-muted);margin-top:6px">Best ${fl ? 'float' : 'spin'} servers: ${best(t.g)}</div>` : ''}</div></div>`
+      : `<div class="empty" style="margin-top:8px">Fewer than 5 serves to any passer in this rotation.</div>`;
+    const lines = [r.alt ? `<div style="font-size:12px;color:var(--text-muted);border-top:1px solid var(--rule);margin-top:8px;padding-top:6px">Backup: <b style="color:var(--text)">${one(r.alt)}</b></div>` : '',
+                   r.avoid ? `<div style="font-size:12px;color:var(--text-muted);border-top:1px solid var(--rule);margin-top:6px;padding-top:6px">Avoid: <b style="color:var(--text)">${one(r.avoid)}</b></div>` : ''].join('');
+    return `<div style="background:var(--surface);border:1px solid var(--border);padding:12px 14px;min-width:0">${head}${body}<div style="display:flex;gap:6px;margin-top:8px">${box('vs spin', r.spin)}${box('vs float', r.float)}${box('pass avg', r.all, 'avg')}</div>${lines}</div>`;
+  };
+  const cards = `${sec('Rotation by rotation', "Their court seen from our side, net at the bottom. Darker zone = they side out less after passing there (% sideout, passes). Outlined zone + arrow = target.")}`
+    + `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">${D.rots.map(card).join('')}</div>`;
+  const note = `<div style="font-size:12px;color:var(--text-muted);margin-top:14px;line-height:1.55">How the target is picked: for every passer and serve type in that rotation (5+ serves), how often they side out on the first ball after his pass, pulled toward the team rate when there are few serves, plus how often his pass is an error (an ace for us). The zone is where that passer passed worst (3+ passes). Pass average is shown, but sideout decides. Uses the Season, Matches and Situation filters.</div>`;
+  return { strip, who, ours, cards, note };
+}
+function buildScoutServePlan(name) {
+  const p = svpParts(name);
+  if (p.empty) return p.empty;
+  return `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px"><div style="font-size:13px;color:var(--text-muted)">Where to serve them in each rotation, with which serve${window.SCOUT_APP ? '' : ', and who on our side serves it best'}.</div>
+    <button class="scout-back" onclick="exportServePlanPDF()" title="Serve plan as a PDF, with the filters shown on the page">Export serve plan to PDF</button></div>`
+    + p.strip + `<div style="display:grid;grid-template-columns:${p.ours ? 'minmax(0,1.15fr) minmax(0,1fr)' : 'minmax(0,1fr)'};gap:22px;margin-bottom:22px">${p.who}${p.ours}</div>` + p.cards + p.note;
+}
+function exportServePlanPDF() {
+  const name = selectedOpp; if (!name) return;
+  const p = svpParts(name, true); if (p.empty) return;
+  const season = scSeason();
+  const filters = `<span><b>Opponent:</b> ${name}</span><span><b>Season:</b> ${season === 'all' ? 'All seasons' : season}</span>`
+    + `<span><b>Matches:</b> ${scFiles ? scFileList(name).filter(f => scFiles.has(f.fi)).map(scFileLabel).join(', ') : 'all'}</span>`
+    + `<span><b>Situation:</b> ${scRZ() ? 'red zone only' : 'all rallies'}</span>`;
+  const sections = [
+    // one portrait page: strip, the two charts side by side, then the six rotation cards three across
+    { title: `${name} - Serve plan`, html: `<div style="width:1000px">${p.strip}<div style="display:grid;grid-template-columns:${p.ours ? 'minmax(0,1.15fr) minmax(0,1fr)' : 'minmax(0,1fr)'};gap:22px;margin-bottom:8px">${p.who}${p.ours}</div>${p.cards}${p.note}</div>` },
+  ];
+  sections.docTitle = `${name} - Serve plan`;
+  const win = window.open('', '_blank', 'width=1200,height=900');
+  if (!win) { alert('Please allow pop-ups for this page to export the PDF.'); return; }
+  _writePdf(win, { sections, filters, sessionLine: '', kpiHTML: '',
+    dateStr: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) });
+}
+
 function _stRotTables(name) {
   const rots = scAgg(name).rotations || {};
   const cats = ['Left', 'Quick', 'Right', 'Dball', 'BIC'];
@@ -8460,7 +8640,7 @@ function renderScoutDetail(name) {
       <!-- Team report / Player scouting switch -->
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px">
       <div style="display:flex;gap:0;border:1px solid var(--text);border-radius:4px;overflow:hidden;width:max-content">
-        ${[['team', 'Team report'], ['players', 'Player scouting'], ['setmap', 'Setter locations']].map(([v, l]) => `<button onclick="setScoutView('${v}')" style="padding:8px 18px;font-size:14px;font-weight:600;border:none;cursor:pointer;background:${scoutView === v ? 'var(--maroon)' : 'transparent'};color:${scoutView === v ? '#fff' : 'var(--text)'}">${l}</button>`).join('')}
+        ${[['team', 'Team report'], ['players', 'Player scouting'], ['setmap', 'Setter locations'], ['serve', 'Serve plan']].map(([v, l]) => `<button onclick="setScoutView('${v}')" style="padding:8px 18px;font-size:14px;font-weight:600;border:none;cursor:pointer;background:${scoutView === v ? 'var(--maroon)' : 'transparent'};color:${scoutView === v ? '#fff' : 'var(--text)'}">${l}</button>`).join('')}
       </div>
       <div style="display:flex;align-items:center;gap:8px"><span style="font-size:13px;color:var(--text-muted)">Matches</span>${scFilesPicker(name)}</div>
       ${scoutView === 'team' ? `<button class="scout-back" onclick="exportScoutTeamPDF()" title="Team report as a PDF, with the filters shown on the page">Export team report to PDF</button>` : ''}
@@ -8468,6 +8648,7 @@ function renderScoutDetail(name) {
       ${scRZ() ? `<div style="margin:-6px 0 16px;padding:10px 14px;border-left:4px solid var(--maroon);background:var(--surface2);font-size:14px"><b style="color:var(--maroon);letter-spacing:.5px">RED ZONE ONLY</b> - ${SC_RZ_NOTE.replace('Red zone only: ', '')} Every table, chart and PDF below uses only those rallies (set starts excepted).</div>` : ''}
       <div id="scout-view-players" style="display:${scoutView === 'players' ? '' : 'none'}">${scoutView === 'players' ? buildScoutPlayers(name) : ''}</div>
       <div id="scout-view-setmap" style="display:${scoutView === 'setmap' ? '' : 'none'}">${scoutView === 'setmap' ? buildScoutSetterMap(name) : ''}</div>
+      <div id="scout-view-serve" style="display:${scoutView === 'serve' ? '' : 'none'}">${scoutView === 'serve' ? buildScoutServePlan(name) : ''}</div>
       <div id="scout-view-team" style="display:${scoutView === 'team' ? '' : 'none'}">
 
       <!-- Team Metrics Strip -->

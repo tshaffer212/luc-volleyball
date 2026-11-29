@@ -258,6 +258,26 @@ team strip / rotation cards (before, those always showed every season). `setting
 `vs`. PDFs list the matches used. Harness: 'scout files consistency' (all files summed == precomputed, normal + red
 zone) and views scout_UCSD_files2 / _players / _setmap / _none, pdf_scout_team_files2. Same in the engine template.
 
+### Scouting serve plan (4th report, Nov 29, 2026)
+Fourth view in the scouting switch: Team report | Player scouting | Setter locations | Serve plan (`scoutView` =
+'serve', `#scout-view-serve`, `buildScoutServePlan(name)`; code block "SCOUTING: SERVE PLAN" before `_stRotTables`).
+Coach dashboard and player portal (scout_app.html). Built only from their serve-receive rows
+(`opp_rotation_stats[opp].players.oth` R rows), so no aggregate.py change; follows the Season, Matches checklist
+(`scFileOk`) and red zone (`scRZ()`, r[8]) filters.
+- Score (`svpStats`): first-ball sideout after his pass (kill on their first attack), pulled toward the team rate
+  (+10 serves at the team rate), minus half his pass-error (ace) rate. Lower = better target.
+- Per rotation: target = passer + serve type (jump spin Q / float M,H via `svpGroup`) with 5+ serves and the lowest
+  score; zone = where that passer passed worst (3+ passes); backup = 2nd; avoid = worst (3+ candidates). Court
+  `svpCourt()` = their court from our side, net at the bottom (`SVP_ROWS` 1 6 5 / 9 8 7 / 2 3 4).
+- Top strip: pass avg vs spin / vs float / total + plan (lead with spin or float). "Who to serve" chart =
+  passers with 10+ passes, sideout vs spin / vs float (`svpPasserChart`). "Our servers" (`svpOurServers`, coach
+  only: returns null when `window.SCOUT_APP`) = our latest season's SQ / SM servers with 15+ serves of that type,
+  ace % / error %; the "Best servers" line on each card is hidden in the portal too.
+- PDF "Export serve plan to PDF" (`exportServePlanPDF`) = ONE portrait page via `_writePdf()`: `svpParts(name, true)`
+  = compact strip and charts (top 5 passers, top 6 servers, thin bars) so the six rotation cards get the room.
+- Harness views: scout_UCSD_serve, _serve_files2, _serve_rz, _serve_portal (fails if "Our servers" shows with
+  SCOUT_APP), pdf_serve_plan. Mockup: `Volley App/mockups/serve_plan_lewis.html`. Same in the engine template.
+
 ### Scouting player tab ("Player scouting" view)
 The scouting detail has a "Team report | Player scouting" switch (`scoutView`, `setScoutView()`). Player
 scouting = a checklist of the opponent's players (`scoutPF.checked`), filters (rotation, set type, first ball /
