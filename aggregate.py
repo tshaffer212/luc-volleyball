@@ -761,6 +761,44 @@ GAP_K_CODES   = {'K7', 'KM', 'KP', 'KE', 'KD'}   # gap / shoot sets
 SETTER_ZONE_TO_ROT = {1: 1, 6: 2, 5: 3, 4: 4, 3: 5, 2: 6}
 
 
+# Coach Player tab Serve Score (Skill rankings): each server -> [serves, aces, errors, serve-rating points].
+# Serve rating per serve: ace 1, error 5, else the grade of the receiving team's pass on it (# 4, + 3, ! 3, - 2,
+# / 1.5, = 1); with no pass coded, from the serve code (+ 2, ! 3, - 4, / 1.5, other 3). The pass = the first
+# reception by the other side after the serve, before the next serve (works for matches and practices).
+SERVE_SR_PASS = {'#': 4, '+': 3, '!': 3, '-': 2, '/': 1.5, '=': 1}
+SERVE_SR_FALLBACK = {'+': 2, '!': 3, '-': 4, '/': 1.5}
+
+
+def serve_ratings(actions, loyola_side='both'):
+    out = {}
+    for i, a in enumerate(actions):
+        if a.get('skill_code') != 'S':
+            continue
+        side = a.get('team_side')
+        if loyola_side != 'both' and side != loyola_side:
+            continue
+        pn = a.get('player_num', '')
+        if not pn:
+            continue
+        ev = a.get('evaluation', '')
+        q = out.setdefault(pn, [0, 0, 0, 0.0])
+        q[0] += 1
+        if ev == '#':
+            q[1] += 1; q[3] += 1
+        elif ev == '=':
+            q[2] += 1; q[3] += 5
+        else:
+            pev = None
+            for b in actions[i + 1:]:
+                if b.get('skill_code') == 'S':
+                    break
+                if b.get('skill_code') == 'R' and b.get('team_side') != side:
+                    pev = b.get('evaluation', '')
+                    break
+            q[3] += SERVE_SR_PASS[pev] if pev in SERVE_SR_PASS else SERVE_SR_FALLBACK.get(ev, 3)
+    return {pn: [q[0], q[1], q[2], round(q[3], 1)] for pn, q in out.items()}
+
+
 def compute_match_rotation_stats(actions, loyola_side='both', with_q=False, q_rot=True):
     """
     Build rotation-based match report tables from LUC-only match actions.
@@ -1394,7 +1432,7 @@ def add_virtual_players(output, sets_out):
 
         def copy_ps(ps, sid=None):
             sk = {k: x for k, x in (ps.get('skills') or {}).items() if k in keep}
-            out = {k: x for k, x in ps.items() if k != 'skills'}
+            out = {k: x for k, x in ps.items() if k not in ('skills', 'srv_q')}
             out.update(player_num=num, skills=sk, virtual=True,
                        actions=sum(x.get('attempts', 0) for k, x in sk.items() if k not in ('RM', 'RQ')))
             if sid:
@@ -1993,6 +2031,11 @@ def main(raw_path, out_path):
             pse = player_season[(pnum, season)]
             pse['dig_kill_rallies']  = pse.get('dig_kill_rallies',  0) + dstats['dig_kill_rallies']
             pse['dig_total_rallies'] = pse.get('dig_total_rallies', 0) + dstats['dig_rallies']
+
+        # Serve Score inputs (coach Player tab Skill rankings), for the players kept for this session
+        for pnum, q in serve_ratings(s.get('actions', []), loyola_side).items():
+            if (pnum, sid) in player_session:
+                player_session[(pnum, sid)]['srv_q'] = q
 
     # Build sid → is_match lookup for zone derivation
     sid_is_match = {f"{s['season']}|{s['file']}": (s.get('type') == 'match') for s in sessions_raw}
@@ -2898,6 +2941,9 @@ def main(raw_path, out_path):
         for ps_ in store.values():
             derive(ps_['skills'])
             derive_zones(ps_['rcv_zones'], is_match=True)
+        for pnum, q in serve_ratings(acts, ls).items():       # Serve Score inputs, this set
+            if pnum in store:
+                store[pnum]['srv_q'] = q
         return dict(store)
 
     idx_by_sid = {e['id']: e for e in sessions_index}

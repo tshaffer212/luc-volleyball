@@ -6400,7 +6400,7 @@ const PL_GROUP_PLURAL = { OUTSIDES:'outsides', OPPOSITES:'opposites', MIDDLES:'m
 function _plEmpty() {
   const ev = () => ({ ev:{}, att:0 });
   return { A:{ ev:{}, att:0, combos:{} }, S:ev(), SQ:ev(), SM:ev(), R:ev(), RM:ev(), RQ:ev(), B:ev(), D:ev(), E:ev(),
-           zones:{}, digK:0, digT:0, fb:[0,0], so:[0,0,0,0], rot:{}, ph:{ n:0,k:0,e:0,b:0,w:0 }, np:{ n:0,k:0,e:0,b:0,w:0 }, pg:{},
+           zones:{}, digK:0, digT:0, srvq:[0,0,0,0], fb:[0,0], so:[0,0,0,0], rot:{}, ph:{ n:0,k:0,e:0,b:0,w:0 }, np:{ n:0,k:0,e:0,b:0,w:0 }, pg:{},
            setters:{}, sets:new Set(), sessions:new Set(), trend:[] };
 }
 function _plAddEv(t, src) { for (const [e, n] of Object.entries(src || {})) t[e] = (t[e] || 0) + n; }
@@ -6423,6 +6423,7 @@ function plAggregate(pnum, sids, setN) {
       }
       for (const [z, zd] of Object.entries(ps.rcv_zones || {})) { const zz = o.zones[z] || (o.zones[z] = { ev:{}, att:0 }); _plAddEv(zz.ev, zd.evals); zz.att += zd.attempts || 0; }
       o.digK += ps.dig_kill_rallies || 0; o.digT += ps.dig_total_rallies || 0;
+      if (ps.srv_q) for (let i = 0; i < 4; i++) o.srvq[i] += ps.srv_q[i] || 0;   // Serve Score inputs
       const A = sk.A, R = sk.R, S = sk.S;
       o.trend.push({ sid, date: s.date, label: s.type === 'match' ? 'vs ' + (s.opponent || '?') : 'Practice', type: s.type,
         eff: A?.attempts ? ((A.evals['#']||0) - (A.evals['=']||0) - (A.evals['/']||0)) / A.attempts : null, aAtt: A?.attempts || 0,
@@ -6656,6 +6657,9 @@ function plSetEff(rows) {           // {n, k, e, bk, before (plain eff), after (
   for (const [G, x] of Object.entries(g)) { if (!x.a || !W[G]) continue; num += W[G] * eff(x); den += W[G]; }
   return { n: t.a, k: t.k, e: t.e, bk: t.bk, before: eff(t), after: den ? num / den : null, g };
 }
+// Serve Score (Skill rankings Serving row; lower = better): (1.1 x errors + 0.3 x attempts x avg serve rating
+// - 2.5 x aces) / attempts; q = [serves, aces, errors, serve-rating points] (aggregate.py serve_ratings()).
+function plServeScore(q) { return q && q[0] ? (1.1 * q[2] + 0.3 * q[3] - 2.5 * q[1]) / q[0] : null; }
 function plBefore(v, fmt) {        // the "before" number next to a weighted one
   return v === null || v === undefined || !isFinite(v) ? '' : ` <span class="pl-muted" style="font-size:11px;font-weight:400;white-space:nowrap">before ${fmt(v)}</span>`;
 }
@@ -6828,8 +6832,10 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
       Pass: { lbl: 'Passing', how: `weighted pass rating (${rcvPassScale}-pt points; before = plain average)`, val: pn => agg[pn].R.att ? plPassW(agg[pn].R.ev) : null, fmt: v => v.toFixed(2),
         before: pn => agg[pn].R.att ? passAvgFromEvals(agg[pn].R.ev, agg[pn].R.att) : null,
         avg: L => { const e = {}; let a = 0; L.forEach(p => { _plAddEv(e, agg[p].R.ev); a += agg[p].R.att; }); return a ? plPassW(e) : null; } },
-      Serve: { lbl: 'Serving', how: 'ace % minus error %', val: pn => agg[pn].S.att ? (ev(agg[pn].S, '#') - ev(agg[pn].S, '=')) / agg[pn].S.att * 100 : null, fmt: v => sgn(v, 1),
-        avg: L => { const a = L.reduce((t, p) => t + agg[p].S.att, 0); return a ? L.reduce((t, p) => t + ev(agg[p].S, '#') - ev(agg[p].S, '='), 0) / a * 100 : null; } },
+      Serve: { lbl: 'Serving', how: 'Serve Score = (1.1 x errors + 0.3 x attempts x avg serve rating - 2.5 x aces) / attempts, serve rating = error 5, opponent pass # 4, + 3, - 2, overpass 1.5, ace 1; lower is better; before = ace % minus error %',
+        low: true, val: pn => plServeScore(agg[pn].srvq), fmt: v => v.toFixed(3),
+        before: pn => agg[pn].S.att ? (ev(agg[pn].S, '#') - ev(agg[pn].S, '=')) / agg[pn].S.att * 100 : null, bfmt: v => sgn(v, 1),
+        avg: L => { const q = [0, 0, 0, 0]; L.forEach(p => { for (let i = 0; i < 4; i++) q[i] += agg[p].srvq[i]; }); return plServeScore(q); } },
       Block: { lbl: 'Blocking', how: 'block points per set (stuff 1, touch 0.5)', val: pn => agg[pn].sets.size ? blk(agg[pn]) / agg[pn].sets.size : null, fmt: v => v.toFixed(2),
         avg: L => { const s = L.reduce((t, p) => t + agg[p].sets.size, 0); return s ? L.reduce((t, p) => t + blk(agg[p]), 0) / s : null; } },
       Dig: { lbl: 'Defense', how: 'digs per set (dig errors not counted)', val: pn => agg[pn].sets.size ? digs(agg[pn]) / agg[pn].sets.size : null, fmt: v => v.toFixed(2),
@@ -6843,10 +6849,11 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
         avg: L => { const v = L.map(p => PA[p] ? PA[p].comp.pts : null).filter(x => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; } },
     };
     const rankOf = (vals, mine) => 1 + vals.filter(v => v > mine + 1e-9).length;    // ties share a rank
+    const rankLow = (vals, mine) => 1 + vals.filter(v => v < mine - 1e-9).length;   // lower is better (Serve Score)
     const tone = (r, n) => !r || n < 3 ? '' : r === 1 ? 'color:var(--hi);' : r === n ? 'color:var(--lo);' : '';
     const row = (lbl, wt, r, n, mine, top, avg, fmt, none = 'no attempts', bef = null) => `<tr><td><b>${lbl}</b>${wt ? ` <span class="pl-muted" style="font-size:10px">${wt}</span>` : ''}</td>`
       + `<td class="num" style="${tone(r, n)}font-weight:700">${r ? `#${r} <span class="pl-muted" style="font-weight:400">of ${n}</span>` : `<span class="pl-muted" style="font-weight:400">${none}</span>`}${bef && bef.r ? ` <span class="pl-muted" style="font-size:11px;font-weight:400;white-space:nowrap">before #${bef.r}</span>` : ''}</td>`
-      + `<td class="num" style="font-weight:700">${mine !== null && mine !== undefined ? fmt(mine) : '-'}${bef ? plBefore(bef.v, fmt) : ''}</td><td class="num">${top !== null && top !== undefined ? fmt(top) : '-'}</td><td class="num">${avg !== null && avg !== undefined ? fmt(avg) : '-'}</td></tr>`;
+      + `<td class="num" style="font-weight:700">${mine !== null && mine !== undefined ? fmt(mine) : '-'}${bef ? plBefore(bef.v, bef.fmt || fmt) : ''}</td><td class="num">${top !== null && top !== undefined ? fmt(top) : '-'}</td><td class="num">${avg !== null && avg !== undefined ? fmt(avg) : '-'}</td></tr>`;
     const rows = [];
     // Overall = the Points Added rank in the header (same players, same order)
     const paArr = Object.entries(PA).filter(([, o]) => o.touches >= 10).sort((a, b) => b[1].total - a[1].total);
@@ -6861,11 +6868,11 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
       const vals = pool.map(pn => ({ pn, v: k.val(pn) })).filter(o => o.v !== null && o.v !== undefined && isFinite(o.v));
       const mine = k.val(num);
       const has = mine !== null && mine !== undefined && isFinite(mine);
-      const top = vals.length ? Math.max(...vals.map(o => o.v)) : null;
+      const top = vals.length ? (k.low ? Math.min : Math.max)(...vals.map(o => o.v)) : null;
       const avg = k.avg(real.filter(pn => vals.some(o => o.pn === pn)));
       let bef = null;                                // weighted skills: his plain number and rank too
-      if (k.before && has) { const bm = k.before(num), bv = pool.map(pn => k.before(pn)).filter(v => v !== null && v !== undefined && isFinite(v)); bef = { v: bm, r: rankOf(bv, bm) }; }
-      rows.push(row(k.lbl, Math.round(W[c] * 100) + '%', has ? rankOf(vals.map(o => o.v), mine) : null, vals.length, has ? mine : null, top, avg, k.fmt, undefined, bef));
+      if (k.before && has) { const bm = k.before(num), bv = pool.map(pn => k.before(pn)).filter(v => v !== null && v !== undefined && isFinite(v)); bef = { v: bm, r: rankOf(bv, bm), fmt: k.bfmt }; }
+      rows.push(row(k.lbl, Math.round(W[c] * 100) + '%', has ? (k.low ? rankLow : rankOf)(vals.map(o => o.v), mine) : null, vals.length, has ? mine : null, top, avg, k.fmt, undefined, bef));
       used.push(`${k.lbl} = ${k.how}`);
     }
     return `<div class="card pl-card" id="pl-sec-rank"><h3 class="pl-h">Skill rankings <span class="pl-muted">vs the ${plural}, sessions in view</span></h3>
