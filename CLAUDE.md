@@ -400,6 +400,16 @@ skill is ranked on the weighted number and shows "before" (plain number + plain 
   else 3); attached per session and per set (luc_player_store); never copied to virtual players.
   Check (Fall 2027 matches): #27 Klein 0.817 (#1 of 4 middles, before #2), #22 Anderson 0.841, #24 DesLauriers
   0.880, #2 Winokur 1.102, #16 Smits Van Oyen 1.187. Rankings only; nothing else on the page changed.
+- Serve Score everywhere (Nov 30, user: "the go to number"): last, bold column of every serving table on the coach
+  dashboard, 2 decimals, lower = better, header tooltip explains it: S&R tab serve tables (all / float / topspin,
+  `srvQOf(ps, sKey)` -> srv_q / srv_qt.Q / srv_qt.M), Reports Serve & Receive sheet (players, group and team
+  totals; also Team = Opponent and per set), Reports Match overview Serving (SRV SCORE), Rotation overview (end of
+  the serving group, from `rotation_srv[rot].sr`), Team tab season / period table (after Srv Err%, `bucketSrvQ`),
+  Player tab Serving card. Helpers `addSrvQ()`, `fmtSrvScore()`. Data: aggregate.py `serve_ratings()` returns
+  {'' (all), 'Q', 'M'} per server -> `attach_srv()` (srv_q + srv_qt) on player_session, per-set store and opponent
+  store; `add_srv()` sums into player_season; `rotation_srv` entries carry 'sr' (rating points). Check: team Fall
+  2027 matches 0.98 in both the Serve & Receive sheet and the rotation overview total. Not added: KPI cards and
+  scouting (opponent) serving (ask before adding).
 - History: the weighted numbers were first shown across the whole Player tab (tiles, Passing card, setter tables)
   and taken back out the same day; harness views outside the rankings section are identical to before the weighting.
 

@@ -793,7 +793,7 @@
       <table class="data-table" id="team-skill-table">
         <thead><tr>
           <th id="team-table-period-th">Season</th><th>Sessions</th><th>Actions</th>
-          <th class="num">Serves</th><th class="num">Ace%</th><th class="num">Srv Err%</th>
+          <th class="num">Serves</th><th class="num">Ace%</th><th class="num">Srv Err%</th><th class="num" title="Serve Score = (1.1 x errors + 0.3 x serves x avg serve rating - 2.5 x aces) / serves. Serve rating: error 5, their pass # 4, + 3, - 2, overpass 1.5, ace 1. Lower is better." style="font-weight:700">Serve Score</th>
           <th class="num">Attacks</th><th class="num">Kill%</th><th class="num">Atk Err%</th><th class="num">Eff</th>
           <th class="num">Receptions</th><th class="num">Perfect%</th>
           <th class="num">Blocks</th>
@@ -1044,7 +1044,7 @@
               <th class="num">Err %</th>
               <th class="num">OGP %</th>
               <th class="num">OoS %</th>
-              <th class="num">Over %</th>
+              <th class="num">Over %</th><th class="num" title="Serve Score = (1.1 x errors + 0.3 x serves x avg serve rating - 2.5 x aces) / serves. Serve rating: error 5, their pass # 4, + 3, - 2, overpass 1.5, ace 1. Lower is better." style="font-weight:700">Serve Score</th>
             </tr></thead>
             <tbody id="serve-tbody"></tbody>
           </table>
@@ -1105,7 +1105,7 @@
                 <th class="num">Err %</th>
                 <th class="num">OGP %</th>
                 <th class="num">OoS %</th>
-                <th class="num">Over %</th>
+                <th class="num">Over %</th><th class="num" title="Serve Score = (1.1 x errors + 0.3 x serves x avg serve rating - 2.5 x aces) / serves. Serve rating: error 5, their pass # 4, + 3, - 2, overpass 1.5, ace 1. Lower is better." style="font-weight:700">Serve Score</th>
               </tr></thead>
               <tbody id="serve-tbody-float"></tbody>
             </table>
@@ -1129,7 +1129,7 @@
                 <th class="num">Err %</th>
                 <th class="num">OGP %</th>
                 <th class="num">OoS %</th>
-                <th class="num">Over %</th>
+                <th class="num">Over %</th><th class="num" title="Serve Score = (1.1 x errors + 0.3 x serves x avg serve rating - 2.5 x aces) / serves. Serve rating: error 5, their pass # 4, + 3, - 2, overpass 1.5, ace 1. Lower is better." style="font-weight:700">Serve Score</th>
               </tr></thead>
               <tbody id="serve-tbody-topspin"></tbody>
             </table>
@@ -2703,7 +2703,7 @@ function buildMatchOverviewPanel(sessionIds) {
     if (!pinfo) continue;
     if (!pstats[pnum]) pstats[pnum]={
       season,  // store season for display lookups
-      S:{att:0,ace:0,err:0,pos:0,neg:0,over:0},
+      S:{att:0,ace:0,err:0,pos:0,neg:0,over:0,q:[0,0,0,0]},
       R:{att:0,pts:0,perf:0,good:0,med:0,oos:0,over:0,err:0},
       RM:{att:0,pts:0,perf:0,good:0,med:0,oos:0,over:0,err:0},  // vs float serve
       RQ:{att:0,pts:0,perf:0,good:0,med:0,oos:0,over:0,err:0},  // vs topspin serve
@@ -2715,6 +2715,7 @@ function buildMatchOverviewPanel(sessionIds) {
       const ev=sk.S.evals||{};
       p.S.att+=sk.S.attempts; p.S.ace+=ev['#']||0; p.S.err+=ev['=']||0;
       p.S.pos+=ev['+']||0; p.S.neg+=ev['-']||0; p.S.over+=ev['/']||0;
+      addSrvQ(p.S.q, ps.srv_q);
     }
     if (sk.R&&sk.R.attempts>0) {
       const cat=sk.R.rcv_cat||{};
@@ -2750,7 +2751,7 @@ function buildMatchOverviewPanel(sessionIds) {
 
   // -- Pre-compute team totals -----------------------------------------------
   let tK=0,tE=0,tBK=0,tA=0;
-  let tSAtt=0,tSAce=0,tSErr=0,tSPos=0,tSNeg=0,tSOver=0;
+  let tSAtt=0,tSAce=0,tSErr=0,tSPos=0,tSNeg=0,tSOver=0; const tSQ=[0,0,0,0];
   let tRAtt=0,tRPts=0,tRPerf=0,tRGood=0,tRMed=0,tROos=0,tROver=0,tRErr=0;
   let tRMAtt=0,tRMPts=0,tRMPerf=0,tRMErr=0;
   let tRQAtt=0,tRQPts=0,tRQPerf=0,tRQErr=0;
@@ -2759,7 +2760,7 @@ function buildMatchOverviewPanel(sessionIds) {
     if (isVirt(pnT)) continue;
     tK+=p.A.k; tE+=p.A.e; tBK+=p.A.bk||0; tA+=p.A.att;
     tSAtt+=p.S.att; tSAce+=p.S.ace; tSErr+=p.S.err;
-    tSPos+=p.S.pos; tSNeg+=p.S.neg; tSOver+=p.S.over;
+    tSPos+=p.S.pos; tSNeg+=p.S.neg; tSOver+=p.S.over; addSrvQ(tSQ, p.S.q);
     tRAtt+=p.R.att; tRPts+=p.R.pts;
     tRPerf+=p.R.perf; tRGood+=p.R.good; tRMed+=p.R.med;
     tROos+=p.R.oos; tROver+=p.R.over; tRErr+=p.R.err;
@@ -2891,20 +2892,20 @@ function buildMatchOverviewPanel(sessionIds) {
 
   // -- Serving ---------------------------------------------------------------
   html+=sHdr('Serving');
-  html+=`<div style="overflow-x:auto;margin-bottom:24px"><table class="xlsx-tbl rpt-sticky"><thead><tr><th>#</th><th>PLAYER</th><th class="num">ATT</th><th class="num">ACE</th><th class="num">ERR</th><th class="num">+ SRV</th><th class="num">- SRV</th><th class="num">OVP</th><th class="num">A%</th><th class="num">E%</th></tr></thead><tbody>`;
+  html+=`<div style="overflow-x:auto;margin-bottom:24px"><table class="xlsx-tbl rpt-sticky"><thead><tr><th>#</th><th>PLAYER</th><th class="num">ATT</th><th class="num">ACE</th><th class="num">ERR</th><th class="num">+ SRV</th><th class="num">- SRV</th><th class="num">OVP</th><th class="num">A%</th><th class="num">E%</th><th class="num" title="Serve Score = (1.1 x errors + 0.3 x serves x avg serve rating - 2.5 x aces) / serves. Serve rating: error 5, their pass # 4, + 3, - 2, overpass 1.5, ace 1. Lower is better." style="font-weight:700">SRV SCORE</th></tr></thead><tbody>`;
   for (const {key,code,lib} of POS_GROUPS) {
     const nums=grpNums(code,lib).filter(n=>pstats[n].S.att>0);
     if (!nums.length) continue;
-    let gAtt=0,gAce=0,gErr=0,gPos=0,gNeg=0,gOver=0;
-    html+=grpHdr(key,10);
+    let gAtt=0,gAce=0,gErr=0,gPos=0,gNeg=0,gOver=0; const gQ=[0,0,0,0];
+    html+=grpHdr(key,11);
     for (const n of nums) {
       const s=pstats[n].S;
-      gAtt+=s.att; gAce+=s.ace; gErr+=s.err; gPos+=s.pos; gNeg+=s.neg; gOver+=s.over;
-      html+=`<tr><td style="font-weight:600">#${n}</td><td>${pName(n)}</td><td class="num">${s.att}</td><td class="num" style="color:var(--green)">${s.ace||'-'}</td><td class="num" style="color:var(--red)">${s.err||'-'}</td><td class="num">${s.pos||'-'}</td><td class="num">${s.neg||'-'}</td><td class="num">${s.over||'-'}</td><td class="num">${pct(s.ace,s.att)}</td><td class="num">${pct(s.err,s.att)}</td></tr>`;
+      gAtt+=s.att; gAce+=s.ace; gErr+=s.err; gPos+=s.pos; gNeg+=s.neg; gOver+=s.over; addSrvQ(gQ, s.q);
+      html+=`<tr><td style="font-weight:600">#${n}</td><td>${pName(n)}</td><td class="num">${s.att}</td><td class="num" style="color:var(--green)">${s.ace||'-'}</td><td class="num" style="color:var(--red)">${s.err||'-'}</td><td class="num">${s.pos||'-'}</td><td class="num">${s.neg||'-'}</td><td class="num">${s.over||'-'}</td><td class="num">${pct(s.ace,s.att)}</td><td class="num">${pct(s.err,s.att)}</td><td class="num" style="font-weight:700">${fmtSrvScore(s.q)}</td></tr>`;
     }
-    html+=subRow(key,`<td class="num">${gAtt}</td><td class="num">${gAce||'-'}</td><td class="num">${gErr||'-'}</td><td class="num">${gPos||'-'}</td><td class="num">${gNeg||'-'}</td><td class="num">${gOver||'-'}</td><td class="num">${pct(gAce,gAtt)}</td><td class="num">${pct(gErr,gAtt)}</td>`);
+    html+=subRow(key,`<td class="num">${gAtt}</td><td class="num">${gAce||'-'}</td><td class="num">${gErr||'-'}</td><td class="num">${gPos||'-'}</td><td class="num">${gNeg||'-'}</td><td class="num">${gOver||'-'}</td><td class="num">${pct(gAce,gAtt)}</td><td class="num">${pct(gErr,gAtt)}</td><td class="num" style="font-weight:700">${fmtSrvScore(gQ)}</td>`);
   }
-  html+=totRow(`<td class="num">${tSAtt}</td><td class="num" style="color:var(--gold)">${tSAce||'-'}</td><td class="num" style="color:var(--red)">${tSErr||'-'}</td><td class="num">${tSPos||'-'}</td><td class="num">${tSNeg||'-'}</td><td class="num">${tSOver||'-'}</td><td class="num" style="color:var(--gold)">${pct(tSAce,tSAtt)}</td><td class="num">${pct(tSErr,tSAtt)}</td>`);
+  html+=totRow(`<td class="num">${tSAtt}</td><td class="num" style="color:var(--gold)">${tSAce||'-'}</td><td class="num" style="color:var(--red)">${tSErr||'-'}</td><td class="num">${tSPos||'-'}</td><td class="num">${tSNeg||'-'}</td><td class="num">${tSOver||'-'}</td><td class="num" style="color:var(--gold)">${pct(tSAce,tSAtt)}</td><td class="num">${pct(tSErr,tSAtt)}</td><td class="num" style="font-weight:700">${fmtSrvScore(tSQ)}</td>`);
   html+='</tbody></table></div>';
 
   // -- Receiving (Float / Topspin / Total) -----------------------------------
@@ -3173,7 +3174,7 @@ function buildRotationOverviewPanel(mrs) {
 
     totSO.opp+=soOpp; totSO.won+=soWon;
     totSrv.opp+=srvOpp; totSrv.won+=srvWon;
-    totSrv.att+=sAtt; totSrv.ace+=sAce; totSrv.err+=sErr;
+    totSrv.att+=sAtt; totSrv.ace+=sAce; totSrv.err+=sErr; totSrv.sr=(totSrv.sr||0)+(srv.sr||0);
     totRcv.att+=rAtt; totRcv.pts+=rPts; totRcv.perf+=rPerf;
     totAtk.k+=aK; totAtk.e+=aE; totAtk.bk+=aBK; totAtk.a+=aA; totAtk.blk+=blk;
 
@@ -3188,6 +3189,7 @@ function buildRotationOverviewPanel(mrs) {
       <td class="num">${srvOpp||'-'}</td>
       <td class="num" style="color:var(--green)">${acePct!==null?acePct.toFixed(1)+'%':'-'}</td>
       <td class="num" style="color:${errColor(sErrPct)}">${sErrPct!==null?sErrPct.toFixed(1)+'%':'-'}</td>
+      <td class="num" style="font-weight:700">${fmtSrvScore([sAtt, sAce, sErr, srv.sr||0])}</td>
       <td class="num" style="border-left:1px solid #cfcac0;color:${kColor(kPct)}">${kPct!==null?kPct.toFixed(1)+'%':'-'}</td>
       <td class="num" style="color:${errColor(eff!==null?null:null)}">${fmtEffPct3(eff)}</td>
       <td class="num">${aA||'-'}</td>
@@ -3216,6 +3218,7 @@ function buildRotationOverviewPanel(mrs) {
     <td class="num">${totSrv.opp||'-'}</td>
     <td class="num">${tAce!==null?tAce.toFixed(1)+'%':'-'}</td>
     <td class="num">${tSErr!==null?tSErr.toFixed(1)+'%':'-'}</td>
+    <td class="num" style="font-weight:700">${fmtSrvScore([totSrv.att, totSrv.ace, totSrv.err, totSrv.sr||0])}</td>
     <td class="num" style="border-left:1px solid #cfcac0">${tKpct!==null?tKpct.toFixed(1)+'%':'-'}</td>
     <td class="num">${fmtEffPct3(tEff)}</td>
     <td class="num">${totAtk.a||'-'}</td>
@@ -3226,11 +3229,11 @@ function buildRotationOverviewPanel(mrs) {
   return `<div style="margin-top:24px">
     <div class="xlsx-wrap"><table class="xlsx-tbl">
       <thead>
-        <tr><td colspan="15" style="${SH}">ROTATION OVERVIEW</td></tr>
+        <tr><td colspan="16" style="${SH}">ROTATION OVERVIEW</td></tr>
         <tr style="${CH}">
           <th colspan="2"></th>
           <th colspan="4" style="${GH};background:#1a3a6a">SIDEOUT (Receiving)</th>
-          <th colspan="4" style="${GH};background:#1a3a1a;border-left:1px solid #cfcac0">POINT SCORING (Serving)</th>
+          <th colspan="5" style="${GH};background:#1a3a1a;border-left:1px solid #cfcac0">POINT SCORING (Serving)</th>
           <th colspan="5" style="${GH};background:#3a1a00;border-left:1px solid #cfcac0">ATTACK</th>
         </tr>
         <tr style="${CH}">
@@ -3244,6 +3247,7 @@ function buildRotationOverviewPanel(mrs) {
           <th class="num">Opp</th>
           <th class="num">Ace%</th>
           <th class="num">SErr%</th>
+          <th class="num" title="Serve Score = (1.1 x errors + 0.3 x serves x avg serve rating - 2.5 x aces) / serves. Serve rating: error 5, their pass # 4, + 3, - 2, overpass 1.5, ace 1. Lower is better." style="font-weight:700">Serve Score</th>
           <th class="num" style="color:var(--gold);border-left:1px solid #cfcac0">K%</th>
           <th class="num">Eff</th>
           <th class="num">Att</th>
@@ -3254,7 +3258,7 @@ function buildRotationOverviewPanel(mrs) {
       <tbody>${rows}</tbody>
     </table></div>
     <div style="font-size:10px;color:var(--text-dim);margin-top:6px;padding:0 2px">
-      SO% = sideout % (won rally when receiving) &nbsp;|&nbsp; PSP% = point scoring % (won rally when serving) &nbsp;|&nbsp; Got Blk = times our attack was blocked &nbsp;|&nbsp; Our BLK = block kills by ${rptTeamLabel()} &nbsp;|&nbsp; Eff = (K-E-BLK)/Att, shown as .340
+      SO% = sideout % (won rally when receiving) &nbsp;|&nbsp; PSP% = point scoring % (won rally when serving) &nbsp;|&nbsp; Serve Score: lower is better &nbsp;|&nbsp; Got Blk = times our attack was blocked &nbsp;|&nbsp; Our BLK = block kills by ${rptTeamLabel()} &nbsp;|&nbsp; Eff = (K-E-BLK)/Att, shown as .340
     </div>
   </div>`;
 }
@@ -3315,7 +3319,7 @@ function buildPlayerGroups(sidFilter) {
         pnum, season, virt: isVirt(pnum),
         name:  getPlayerName(pnum, season),
         group: getPlayerGroup(pnum, season),
-        sEv:{}, sAtt:0,   // serve
+        sEv:{}, sAtt:0, srvq:[0,0,0,0],   // serve (+ Serve Score inputs)
         rEv:{}, rAtt:0,   // receive (all types)
         rmEv:{}, rmAtt:0, rmPts:null, rmCat:null,  // vs float
         rqEv:{}, rqAtt:0, rqPts:null, rqCat:null,  // vs topspin
@@ -3346,7 +3350,7 @@ function buildPlayerGroups(sidFilter) {
     };
 
     const sk = ps.skills || {};
-    if (sk.S) { pl.sAtt += sk.S.attempts||0; addEv(pl.sEv, sk.S.evals); }
+    if (sk.S) { pl.sAtt += sk.S.attempts||0; addEv(pl.sEv, sk.S.evals); addSrvQ(pl.srvq, ps.srv_q); }
     if (sk.R) {
       pl.rAtt += sk.R.attempts||0; addEv(pl.rEv, sk.R.evals);
       if (sk.R.rcv_pts != null) pl.rPts = (pl.rPts||0) + sk.R.rcv_pts;
@@ -3435,13 +3439,13 @@ function buildServeRcvSheet(groups) {
 
   function totalize(players) {
     players = players.filter(p => !p.virt);   // virtual (coach-only) players never count in totals
-    const pl = { pnum:'*', name:'GROUP TOTAL', sEv:{}, sAtt:0,
+    const pl = { pnum:'*', name:'GROUP TOTAL', sEv:{}, sAtt:0, srvq:[0,0,0,0],
                  rEv:{}, rAtt:0, rPts:null, rCat:null,
                  rmEv:{}, rmAtt:0, rmPts:null, rmCat:null,
                  rqEv:{}, rqAtt:0, rqPts:null, rqCat:null };
     const addC = (dst, src) => { if (src) { if (!pl[dst]) pl[dst]={perf:0,good:0,med:0,oos:0,over:0,err:0}; for (const c of ['perf','good','med','oos','over','err']) pl[dst][c]=(pl[dst][c]||0)+(src[c]||0); } };
     for (const p of players) {
-      pl.sAtt += p.sAtt; pl.rAtt += p.rAtt;
+      pl.sAtt += p.sAtt; pl.rAtt += p.rAtt; addSrvQ(pl.srvq, p.srvq);
       pl.rmAtt += p.rmAtt||0; pl.rqAtt += p.rqAtt||0;
       for (const [e,n] of Object.entries(p.sEv)) pl.sEv[e] = (pl.sEv[e]||0)+n;
       for (const [e,n] of Object.entries(p.rEv)) pl.rEv[e] = (pl.rEv[e]||0)+n;
@@ -3464,7 +3468,7 @@ function buildServeRcvSheet(groups) {
     const gns = `style="${B}text-align:right;color:var(--green)"`;
     const rns = `style="${B}text-align:right;color:var(--red)"`;
     const ans = `style="${B}text-align:right;color:var(--gold)"`;
-    if (!att) return `<td colspan="11" style="color:var(--text-dim);text-align:center;font-size:11px">-</td>`;
+    if (!att) return `<td colspan="12" style="color:var(--text-dim);text-align:center;font-size:11px">-</td>`;
     return `
       <td ${ns}>${att}</td>
       <td ${ans}>${avg!==null?avg.toFixed(2):'-'}</td>
@@ -3476,7 +3480,8 @@ function buildServeRcvSheet(groups) {
       <td ${gns}>${att?xpct(ace/att):'-'}</td>
       <td ${rns}>${att?xpct(err/att):'-'}</td>
       <td ${ns}>${att?xpct(tp/att):'-'}</td>
-      <td ${ns}>${att?xpct(oos/att):'-'}</td>`;
+      <td ${ns}>${att?xpct(oos/att):'-'}</td>
+      <td style="font-weight:700;text-align:right;font-variant-numeric:tabular-nums">${fmtSrvScore(p.srvq)}</td>`;
   }
 
   // rRowUnified: Float(4) | Topspin(4) | All(8) = 16 data cols
@@ -3619,9 +3624,9 @@ function buildServeRcvSheet(groups) {
     </table></div>`;
   }
 
-  const sCols = `<th class="num">Att</th><th class="num">AVG</th><th class="num">Ace</th><th class="num">Err</th><th class="num">2P</th><th class="num">1P</th><th class="num">OP</th><th class="num">Ace%</th><th class="num">Err%</th><th class="num">OGP%</th><th class="num">OoS%</th>`;
+  const sCols = `<th class="num">Att</th><th class="num">AVG</th><th class="num">Ace</th><th class="num">Err</th><th class="num">2P</th><th class="num">1P</th><th class="num">OP</th><th class="num">Ace%</th><th class="num">Err%</th><th class="num">OGP%</th><th class="num">OoS%</th><th class="num" title="Serve Score = (1.1 x errors + 0.3 x serves x avg serve rating - 2.5 x aces) / serves. Serve rating: error 5, their pass # 4, + 3, - 2, overpass 1.5, ace 1. Lower is better." style="font-weight:700">Serve Score</th>`;
   return `<div style="display:flex;flex-direction:column;gap:20px">
-    ${buildTable(sCols, 'SERVING', p=>sRow(p), 11)}
+    ${buildTable(sCols, 'SERVING', p=>sRow(p), 12)}
     ${buildRcvTable()}
   </div>`;
 }
@@ -5868,6 +5873,13 @@ function renderTeam() {
   const thPeriod = document.getElementById('team-table-period-th');
   if (thPeriod) thPeriod.textContent = periodLabel;
 
+  // Serve Score per row: summed from every player's session data in that season / period (coach-only copies skipped)
+  const bucketSrvQ = key => {
+    const sids = timeBucket === 'season' ? new Set(DATA.sessions.filter(s => s.season === key && s.type !== 'scout').map(s => s.id)) : sessionIdsByBucket[key];
+    const q = [0, 0, 0, 0]; if (!sids) return q;
+    for (const ps of Object.values(DATA.player_session)) if (sids.has(ps.session_id) && !isVirt(ps.player_num)) addSrvQ(q, ps.srv_q);
+    return q;
+  };
   const tbody = document.getElementById('team-skill-tbody');
   tbody.innerHTML = '';
   for (let i = 0; i < bucketKeys.length; i++) {
@@ -5886,6 +5898,7 @@ function renderTeam() {
       <td class="num">${S ? fmt(S.attempts) : '-'}</td>
       <td class="num green">${S ? pct(S.kill_pct) : '-'}</td>
       <td class="num red">${S ? pct(S.error_pct) : '-'}</td>
+      <td class="num" style="font-weight:700">${fmtSrvScore(bucketSrvQ(k))}</td>
       <td class="num">${A ? fmt(A.attempts) : '-'}</td>
       <td class="num green">${A ? pct(A.kill_pct) : '-'}</td>
       <td class="num red">${A ? pct(A.error_pct) : '-'}</td>
@@ -6660,6 +6673,10 @@ function plSetEff(rows) {           // {n, k, e, bk, before (plain eff), after (
 // Serve Score (Skill rankings Serving row; lower = better): (1.1 x errors + 0.3 x attempts x avg serve rating
 // - 2.5 x aces) / attempts; q = [serves, aces, errors, serve-rating points] (aggregate.py serve_ratings()).
 function plServeScore(q) { return q && q[0] ? (1.1 * q[2] + 0.3 * q[3] - 2.5 * q[1]) / q[0] : null; }
+// Serve Score in every serving table (last, bold column): srv_q = all serves, srv_qt.Q / .M = jump spin / float
+function srvQOf(ps, sKey) { return sKey === 'SQ' ? ps?.srv_qt?.Q : sKey === 'SM' ? ps?.srv_qt?.M : ps?.srv_q; }
+function addSrvQ(dst, q) { if (q) for (let i = 0; i < 4; i++) dst[i] += q[i] || 0; return dst; }
+function fmtSrvScore(q) { const v = plServeScore(q); return v === null ? '-' : v.toFixed(2); }
 function plBefore(v, fmt) {        // the "before" number next to a weighted one
   return v === null || v === undefined || !isFinite(v) ? '' : ` <span class="pl-muted" style="font-size:11px;font-weight:400;white-space:nowrap">before ${fmt(v)}</span>`;
 }
@@ -6833,7 +6850,7 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
         before: pn => agg[pn].R.att ? passAvgFromEvals(agg[pn].R.ev, agg[pn].R.att) : null,
         avg: L => { const e = {}; let a = 0; L.forEach(p => { _plAddEv(e, agg[p].R.ev); a += agg[p].R.att; }); return a ? plPassW(e) : null; } },
       Serve: { lbl: 'Serving', how: 'Serve Score = (1.1 x errors + 0.3 x attempts x avg serve rating - 2.5 x aces) / attempts, serve rating = error 5, opponent pass # 4, + 3, - 2, overpass 1.5, ace 1; lower is better; before = ace % minus error %',
-        low: true, val: pn => plServeScore(agg[pn].srvq), fmt: v => v.toFixed(3),
+        low: true, val: pn => plServeScore(agg[pn].srvq), fmt: v => v.toFixed(2),
         before: pn => agg[pn].S.att ? (ev(agg[pn].S, '#') - ev(agg[pn].S, '=')) / agg[pn].S.att * 100 : null, bfmt: v => sgn(v, 1),
         avg: L => { const q = [0, 0, 0, 0]; L.forEach(p => { for (let i = 0; i < 4; i++) q[i] += agg[p].srvq[i]; }); return plServeScore(q); } },
       Block: { lbl: 'Blocking', how: 'block points per set (stuff 1, touch 0.5)', val: pn => agg[pn].sets.size ? blk(agg[pn]) / agg[pn].sets.size : null, fmt: v => v.toFixed(2),
@@ -7063,8 +7080,8 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
   // -- Serving / Block & Defense --
   const s = A.S.ev;
   const serving = has.srv ? `<div class="card pl-card" id="pl-sec-serving"><h3 class="pl-h">Serving</h3><table class="pl-tbl">
-      <tr><th class="num">Att</th><th class="num">Ace</th><th class="num">Err</th><th class="num">+</th><th class="num">-</th><th class="num">Over</th><th class="num">Ace%</th><th class="num">Err%</th></tr>
-      <tr><td class="num">${A.S.att}</td><td class="num" style="color:var(--green)">${s['#']||0}</td><td class="num" style="color:var(--red)">${s['=']||0}</td><td class="num">${s['+']||0}</td><td class="num">${s['-']||0}</td><td class="num">${s['/']||0}</td><td class="num">${_plP(s['#']||0, A.S.att)}</td><td class="num">${_plP(s['=']||0, A.S.att)}</td></tr></table>
+      <tr><th class="num">Att</th><th class="num">Ace</th><th class="num">Err</th><th class="num">+</th><th class="num">-</th><th class="num">Over</th><th class="num">Ace%</th><th class="num">Err%</th><th class="num" title="Serve Score = (1.1 x errors + 0.3 x serves x avg serve rating - 2.5 x aces) / serves. Serve rating: error 5, their pass # 4, + 3, - 2, overpass 1.5, ace 1. Lower is better." style="font-weight:700">Serve Score</th></tr>
+      <tr><td class="num">${A.S.att}</td><td class="num" style="color:var(--green)">${s['#']||0}</td><td class="num" style="color:var(--red)">${s['=']||0}</td><td class="num">${s['+']||0}</td><td class="num">${s['-']||0}</td><td class="num">${s['/']||0}</td><td class="num">${_plP(s['#']||0, A.S.att)}</td><td class="num">${_plP(s['=']||0, A.S.att)}</td><td class="num" style="font-weight:700">${fmtSrvScore(A.srvq)}</td></tr></table>
       <div class="pl-muted" style="font-size:11px;margin-top:8px">Serve type: topspin ${A.SQ.att}, float ${A.SM.att}${A.so[2] ? `, Point-scoring % on his serve: <b style="color:var(--text)">${(A.so[3] / A.so[2] * 100).toFixed(1)}%</b>` : ''}${myPA ? `, Points Added (serve): <b style="color:${myPA.v.Serve >= 0 ? 'var(--green)' : 'var(--red)'}">${myPA.v.Serve >= 0 ? '+' : ''}${myPA.v.Serve.toFixed(1)}</b>` : ''}</div></div>` : '';
   const b = A.B.ev, d = A.D.ev;
   const defense = has.def ? `<div class="card pl-card" id="pl-sec-defense"><h3 class="pl-h">Block &amp; Defense</h3>
@@ -9348,6 +9365,7 @@ function buildSrPlayerStats(activeSids, seasons, group, sKey, rKey='R') {
       for (const [e,n] of Object.entries(Sk.evals||{}))
         entry.serve_ev[e] = (entry.serve_ev[e]||0)+n;
     }
+    addSrvQ(entry.srvq, srvQOf(ps, sKey));
     const R = ps.skills?.[rKey];
     if (R) {
       entry.rcv_att += R.attempts||0;
@@ -9369,7 +9387,7 @@ function buildSrPlayerStats(activeSids, seasons, group, sKey, rKey='R') {
       if (!season || !playerInGroup(pnum, season, group)) continue;
       const name = getPlayerName(pnum, season);
       const pid  = `${pnum}|${name}`;
-      if (!playerStats[pid]) playerStats[pid] = { pnum, name, season, serve_ev:{}, serve_att:0, rcv_ev:{}, rcv_att:0 };
+      if (!playerStats[pid]) playerStats[pid] = { pnum, name, season, serve_ev:{}, serve_att:0, srvq:[0,0,0,0], rcv_ev:{}, rcv_att:0 };
       mergeInto(playerStats[pid], ps);
     }
   } else {
@@ -9379,7 +9397,7 @@ function buildSrPlayerStats(activeSids, seasons, group, sKey, rKey='R') {
       if (!playerInGroup(pnum, season, group)) continue;
       const name = getPlayerName(pnum, season);
       const pid  = `${pnum}|${name}`;
-      if (!playerStats[pid]) playerStats[pid] = { pnum, name, season, serve_ev:{}, serve_att:0, rcv_ev:{}, rcv_att:0 };
+      if (!playerStats[pid]) playerStats[pid] = { pnum, name, season, serve_ev:{}, serve_att:0, srvq:[0,0,0,0], rcv_ev:{}, rcv_att:0 };
       mergeInto(playerStats[pid], ps);
     }
   }
@@ -9401,8 +9419,9 @@ function renderServeTbody(tbodyId, players) {
       <td class="num">${pct(sm?.ogp_pct)}</td>
       <td class="num" style="color:var(--gold)">${pct(sm?.oos_pct)}</td>
       <td class="num">${pct(sm?.over_pct)}</td>
+      <td class="num" style="font-weight:700">${fmtSrvScore(p.srvq)}</td>
     </tr>`;
-  }).join('') || '<tr><td colspan="8" class="empty">No serve data</td></tr>';
+  }).join('') || '<tr><td colspan="9" class="empty">No serve data</td></tr>';
 }
 
 function renderRcvTbody(tbodyId, players) {

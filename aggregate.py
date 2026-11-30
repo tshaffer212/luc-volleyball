@@ -781,13 +781,12 @@ def serve_ratings(actions, loyola_side='both'):
         if not pn:
             continue
         ev = a.get('evaluation', '')
-        q = out.setdefault(pn, [0, 0, 0, 0.0])
-        q[0] += 1
         if ev == '#':
-            q[1] += 1; q[3] += 1
+            pts, ace, err = 1, 1, 0
         elif ev == '=':
-            q[2] += 1; q[3] += 5
+            pts, ace, err = 5, 0, 1
         else:
+            ace = err = 0
             pev = None
             for b in actions[i + 1:]:
                 if b.get('skill_code') == 'S':
@@ -795,8 +794,28 @@ def serve_ratings(actions, loyola_side='both'):
                 if b.get('skill_code') == 'R' and b.get('team_side') != side:
                     pev = b.get('evaluation', '')
                     break
-            q[3] += SERVE_SR_PASS[pev] if pev in SERVE_SR_PASS else SERVE_SR_FALLBACK.get(ev, 3)
-    return {pn: [q[0], q[1], q[2], round(q[3], 1)] for pn, q in out.items()}
+            pts = SERVE_SR_PASS[pev] if pev in SERVE_SR_PASS else SERVE_SR_FALLBACK.get(ev, 3)
+        tech = a.get('technique') or ''
+        for key in (('', tech) if tech in ('Q', 'M') else ('',)):     # '' = all serves, Q = jump spin, M = float
+            q = out.setdefault(pn, {}).setdefault(key, [0, 0, 0, 0.0])
+            q[0] += 1; q[1] += ace; q[2] += err; q[3] += pts
+    return {pn: {k: [q[0], q[1], q[2], round(q[3], 1)] for k, q in d.items()} for pn, d in out.items()}
+
+
+def attach_srv(ps_, r):
+    """serve_ratings() output for one player -> srv_q (all serves) + srv_qt (by serve type Q / M)"""
+    ps_['srv_q'] = r['']
+    t = {k: v for k, v in r.items() if k}
+    if t:
+        ps_['srv_qt'] = t
+
+
+def add_srv(dst, r):
+    """add serve_ratings() output into a season-level entry"""
+    for k, v in r.items():
+        tgt = dst.setdefault('srv_q', [0, 0, 0, 0.0]) if k == '' else dst.setdefault('srv_qt', {}).setdefault(k, [0, 0, 0, 0.0])
+        for j in range(4):
+            tgt[j] = round(tgt[j] + v[j], 1)
 
 
 def compute_match_rotation_stats(actions, loyola_side='both', with_q=False, q_rot=True):
@@ -835,7 +854,7 @@ def compute_match_rotation_stats(actions, loyola_side='both', with_q=False, q_ro
     rot_atk_gap   = defaultdict(lambda: defaultdict(lambda: defaultdict(ea)))
 
     # per-rotation serve/receive/sideout accumulators
-    def es(): return {'att':0,'ace':0,'err':0,'pos':0,'neg':0}
+    def es(): return {'att':0,'ace':0,'err':0,'pos':0,'neg':0,'sr':0}   # sr = Serve Score rating points
     def er(): return {'att':0,'pts':0,'perf':0,'good':0,'med':0,'oos':0,'err':0,'over':0}
     def eso(): return {'so_opp':0,'so_won':0,'srv_opp':0,'srv_won':0,'blk':0}
     rot_srv = _pr(es)
@@ -910,6 +929,16 @@ def compute_match_rotation_stats(actions, loyola_side='both', with_q=False, q_ro
                 elif sev == '=': rs_['err'] += 1
                 elif sev == '+': rs_['pos'] += 1
                 elif sev == '-': rs_['neg'] += 1
+                # Serve Score rating of this serve: ace 1, error 5, else the receiving team's pass
+                if sev == '#':
+                    rs_['sr'] += 1
+                elif sev == '=':
+                    rs_['sr'] += 5
+                else:
+                    orc = next((b for b in rally if b.get('skill_code') == 'R'
+                                and b.get('team_side') != luc_srv.get('team_side')), None)
+                    pv = orc.get('evaluation') if orc else None
+                    rs_['sr'] += SERVE_SR_PASS[pv] if pv in SERVE_SR_PASS else SERVE_SR_FALLBACK.get(sev, 3)
                 # Point scoring % (LUC serving → did LUC win?)
                 if luc_won is not None:
                     rot_so[srv_p][rot]['srv_opp'] += 1
@@ -1432,7 +1461,7 @@ def add_virtual_players(output, sets_out):
 
         def copy_ps(ps, sid=None):
             sk = {k: x for k, x in (ps.get('skills') or {}).items() if k in keep}
-            out = {k: x for k, x in ps.items() if k not in ('skills', 'srv_q')}
+            out = {k: x for k, x in ps.items() if k not in ('skills', 'srv_q', 'srv_qt')}
             out.update(player_num=num, skills=sk, virtual=True,
                        actions=sum(x.get('attempts', 0) for k, x in sk.items() if k not in ('RM', 'RQ')))
             if sid:
@@ -1877,6 +1906,9 @@ def main(raw_path, out_path):
         for ps_ in store.values():
             derive(ps_['skills'])
             derive_zones(ps_['rcv_zones'], is_match=True)
+        for pn, r in serve_ratings(acts, opp_side).items():   # Serve Score inputs, their servers
+            if pn in store:
+                attach_srv(store[pn], r)
         return entry, dict(store)
 
     opp_match = {}           # sid -> {'rot_stats','fbso','roster','luc_stats'}
@@ -2033,9 +2065,10 @@ def main(raw_path, out_path):
             pse['dig_total_rallies'] = pse.get('dig_total_rallies', 0) + dstats['dig_rallies']
 
         # Serve Score inputs (coach Player tab Skill rankings), for the players kept for this session
-        for pnum, q in serve_ratings(s.get('actions', []), loyola_side).items():
+        for pnum, r in serve_ratings(s.get('actions', []), loyola_side).items():
             if (pnum, sid) in player_session:
-                player_session[(pnum, sid)]['srv_q'] = q
+                attach_srv(player_session[(pnum, sid)], r)
+                add_srv(player_season[(pnum, season)], r)
 
     # Build sid → is_match lookup for zone derivation
     sid_is_match = {f"{s['season']}|{s['file']}": (s.get('type') == 'match') for s in sessions_raw}
@@ -2941,9 +2974,9 @@ def main(raw_path, out_path):
         for ps_ in store.values():
             derive(ps_['skills'])
             derive_zones(ps_['rcv_zones'], is_match=True)
-        for pnum, q in serve_ratings(acts, ls).items():       # Serve Score inputs, this set
+        for pnum, r in serve_ratings(acts, ls).items():       # Serve Score inputs, this set
             if pnum in store:
-                store[pnum]['srv_q'] = q
+                attach_srv(store[pnum], r)
         return dict(store)
 
     idx_by_sid = {e['id']: e for e in sessions_index}
