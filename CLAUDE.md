@@ -388,6 +388,16 @@ skill is ranked on the weighted number and shows "before" (plain number + plain 
   `compute_match_rotation_stats(..., with_q=True)` -> `setter_q` rows [rot, hitter, code, situation, k, e, bk, a]
   (session['setter_q'] for matches + practices, per set in dashboard_sets match_rot_stats.setter_q).
   Check (Fall 2027 matches): #16 .418 (before .441), #20 .391 (.392), #13 .349 (.352).
+- Serving (Nov 30, user formula): Serve Score = (1.1 x ERR + SRM x SR - 2.5 x ACE) / ATT with SRM = 0.3 x ATT and
+  SR = average serve rating (per serve: error 5, receiving team's pass # 4, + 3, ! 3, - 2, / 1.5, ace 1); SRM
+  cancels, so = 1.1 x err rate + 0.3 x avg SR - 2.5 x ace rate. LOWER IS BETTER: SK entry `low: true` ->
+  `rankLow`, #1 column = min. Before = ace % minus error % (old ranking, higher better, `bfmt`). Page:
+  `plServeScore(q)`, `A.srvq` summed in plAggregate from player_session `srv_q` = [serves, aces, errors, rating
+  points]. aggregate.py `serve_ratings(actions, side)`: pass = first reception by the other side after the serve
+  and before the next serve (matches and practices); no pass coded -> from the serve code (+ 2, ! 3, - 4, / 1.5,
+  else 3); attached per session and per set (luc_player_store); never copied to virtual players.
+  Check (Fall 2027 matches): #27 Klein 0.817 (#1 of 4 middles, before #2), #22 Anderson 0.841, #24 DesLauriers
+  0.880, #2 Winokur 1.102, #16 Smits Van Oyen 1.187. Rankings only; nothing else on the page changed.
 - History: the weighted numbers were first shown across the whole Player tab (tiles, Passing card, setter tables)
   and taken back out the same day; harness views outside the rankings section are identical to before the weighting.
 
