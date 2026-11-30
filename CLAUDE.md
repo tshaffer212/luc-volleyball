@@ -337,6 +337,22 @@ Defense = digs per set (D attempts minus dig errors / sets played), Setting = ef
 like 7L are ranked but never in averages). Everyone with attempts in the sessions in view is ranked (no minimum, user's
 choice). Never shows who is above / below. NOT in the player portal (players.html). Same patch in the engine template.
 
+### Player tab for setters (coach dashboard only, Nov 29, 2026)
+- Order for SETTERS: Overview, Rankings, Setting, Setting by rotation, then Attacking cut to ONE line (K E BLK Att
+  Eff K%, shown when he has any attack). Other positions keep the full Attacking card first.
+- Setting card (anyone with the Setting section, so liberos who set too): tiles, then "By set call" = attacks off his
+  sets by set code (CALL_ORDER X5 V5 X6 V6 XP X8 X1 X2 X7, "Other / no call", Total): K E BLK Att Eff K% Share,
+  "All S Eff" = every setter on that call in the same sessions / filter (eff colored via `effTone` vs that). Pass
+  buttons = the Reports Setter Breakdown buckets (`plCallBkt`, `plCallBktToggle()`, `plCallKeys()`; All and FBSO
+  stand alone, pass grades + Transition combine; 3-pt scale "2-point" = + and !). Data `plSetCallData(sids, setN,
+  keys)`: matches = `match_rot_stats.setter_atk[setter].OVR[bucket]` (same numbers as the Reports Setter Breakdown,
+  harness view `player_16_setcalls` checks every bucket), practices = `setter_tab` (b = blocked). Set filter uses
+  SETS_DATA. By situation / By hitter tables unchanged below it.
+- "Setting by rotation" card (`pl-sec-setrot`, nav "Rotations"): six tables (Rotation 1-6, setter in Z1/Z6/...),
+  calls he set in that rotation + Other + Total, Share / K / E / BLK / A / Eff. `plSetRotData()` from
+  `match_rot_stats.setter_rot[num][rot].c` (matches only, all sets; pass buttons don't apply). Practices-only view
+  shows a note. Not in the player portal. Same patch in the engine template.
+
 ### Coach-only virtual players (Jake Read 2.0)
 `VIRTUAL_PLAYERS` in `aggregate.py` adds `7L` = "Jake Read 2.0", a libero-only copy of #7 (Fall 2027 only):
 only R/RM/RQ/D/F/E skills (and R/D/E/X Points Added touches) are copied, he's in the LIBEROS group, and

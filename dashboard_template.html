@@ -6328,7 +6328,26 @@ function selectPlayer(num, season) {
 // (setters only), passing, serving, block & defense and session trends.
 // Filters: Matches / Practices / Both, a single session, Set (matches), pass
 // scale, Points Added mode, and compare-to (position or team average).
-let plType = null, plSessions = null, plSet = 'all', plCompare = 'pos';   // plSessions: null = all, else Set of session ids
+let plType = null, plSessions = null, plSet = 'all', plCompare = 'pos';
+// Setting by set call: pass-quality filter, same buttons as the Reports Setter Breakdown.
+// 'all' and 'FBSO' stand alone (they overlap the pass buttons); pass grades + Transition can be combined.
+let plCallBkt = new Set(['all']);
+function plCallBktToggle(b) {
+  if (b === 'all' || b === 'fbso') plCallBkt = new Set([b]);
+  else {
+    plCallBkt.delete('all'); plCallBkt.delete('fbso');
+    plCallBkt.has(b) ? plCallBkt.delete(b) : plCallBkt.add(b);
+    if (!plCallBkt.size) plCallBkt = new Set(['all']);
+  }
+  plRerender();
+}
+function plCallKeys() {                    // data buckets for the buttons on (3-pt scale: "2-point" = + and !)
+  if (plCallBkt.has('all')) return ['all'];
+  const k = new Set();
+  plCallBkt.forEach(b => { if (rcvPassScale === '3' && b === 'med') return; k.add(b); if (rcvPassScale === '3' && b === 'good') k.add('med'); });
+  return k.size ? [...k] : ['all'];
+}
+   // plSessions: null = all, else Set of session ids
 let plSessOpen = false, plSessScroll = 0;
 let plCtx = { num: null, season: 'all', name: null };
 
@@ -6555,6 +6574,45 @@ function plSetterEval(pnum, sids, setN) {
   return { n: N, raw, exp, eoe: raw - exp, adj, mix: Object.fromEntries(BKU.filter(k => me[k].a).map(k => [k, { n: me[k].a, eff: eff(me[k]), team: teff[k] }])) };
 }
 
+// Setting by set call: attacks right after each setter's set, by the set code (X5, V5, X6 ...), for the pass-quality
+// buckets given. Matches use match_rot_stats.setter_atk (his 'OVR' attacker = every hitter; the same numbers as the
+// Reports Setter Breakdown, 'OVR' combo = every attack incl. ones with no set code); practices (and matches without
+// rally data) use setter_tab. Returns {setter: {combo: {k, e, bk, a}}}, BLK = blocked ('/').
+function plSetCallData(sids, setN, keys) {
+  const out = {};
+  const add = (sp, cc, v, bk) => { const o = out[sp] || (out[sp] = {}); const r = o[cc] || (o[cc] = { k: 0, e: 0, bk: 0, a: 0 });
+    r.k += v.k || 0; r.e += v.e || 0; r.bk += bk || 0; r.a += v.a || 0; };
+  for (const sid of sids) {
+    const s = DATA.sessions.find(x => x.id === sid); if (!s) continue;
+    const src = setN === 'all' ? s : SETS_DATA?.[sid]?.[setN]; if (!src) continue;
+    const sa = s.type === 'match' ? src.match_rot_stats?.setter_atk : null;
+    if (sa) {
+      for (const [sp, atks] of Object.entries(sa)) {
+        if (sp === 'OVR' || sp === 'MISC') continue;
+        const o = atks.OVR || {};
+        for (const k of keys) for (const [cc, v] of Object.entries(o[k] || {})) add(sp, cc, v, v.bk);
+      }
+    } else {
+      for (const [sp, sits] of Object.entries(src.setter_tab || {})) for (const k of keys)
+        for (const [cc, v] of Object.entries(sits[k]?.atk || {})) { add(sp, cc, v, v.b); add(sp, 'OVR', v, v.b); }
+    }
+  }
+  return out;
+}
+// Setting by rotation (matches only): match_rot_stats.setter_rot[setter][rot].c = {combo: {k, e, b, bk, a}}, 'OVR' = all.
+function plSetRotData(num, sids, setN) {
+  const rot = {}; let n = 0;
+  for (const sid of sids) {
+    const s = DATA.sessions.find(x => x.id === sid); if (!s || s.type !== 'match') continue;
+    const mrs = setN === 'all' ? s.match_rot_stats : SETS_DATA?.[sid]?.[setN]?.match_rot_stats;
+    for (const [r, x] of Object.entries(mrs?.setter_rot?.[num] || {})) for (const [cc, v] of Object.entries(x.c || {})) {
+      const o = rot[r] || (rot[r] = {}), t = o[cc] || (o[cc] = { k: 0, e: 0, bk: 0, a: 0 });
+      t.k += v.k || 0; t.e += v.e || 0; t.bk += v.bk || 0; t.a += v.a || 0; if (cc === 'OVR') n += v.a || 0;
+    }
+  }
+  return n ? rot : null;
+}
+
 // -- Small rendering helpers ---------------------------------------------------
 const _plE  = v => fmtEff3(v);          // attack efficiency, .340 style
 const _plP  = (a, n) => n ? (a / n * 100).toFixed(1) + '%' : '-';
@@ -6698,7 +6756,7 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
 
   // -- Which sections apply --
   const has = { att: A.A.att >= 5, set: !!SE && SE.n >= 10, pass: A.R.att >= 5, srv: A.S.att >= 5, def: (A.B.att + A.D.att) >= 5 };
-  const nav = [['pl-sec-overview','Overview', true], ['pl-sec-rank','Rankings', true], ['pl-sec-attack','Attacking', has.att], ['pl-sec-setting','Setting', has.set], ['pl-sec-passing','Passing', has.pass],
+  const nav = [['pl-sec-overview','Overview', true], ['pl-sec-rank','Rankings', true], ['pl-sec-attack','Attacking', has.att && group !== 'SETTERS'], ['pl-sec-setting','Setting', has.set], ['pl-sec-setrot','Rotations', has.set], ['pl-sec-attack','Attacking', A.A.att > 0 && group === 'SETTERS'], ['pl-sec-passing','Passing', has.pass],
                ['pl-sec-serving','Serving', has.srv], ['pl-sec-defense','Block & Defense', has.def], ['pl-sec-trends','Trends', true]]
     .filter(x => x[2]).map(([id, l]) => `<button onclick="plScrollTo('${id}')">${l}</button>`).join('');
 
@@ -6821,7 +6879,12 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
   // -- Attacking --
   const effTd = (k, e, b, a) => `<td class="num" style="color:var(--green)">${k}</td><td class="num" style="color:var(--red)">${e}</td><td class="num">${b || '-'}</td><td class="num">${a}</td><td class="num" style="font-weight:700;color:${_plClr(a ? (k-e-b)/a : null, 0.35, 0.15)}">${_plE(a ? (k-e-b)/a : null)}</td>`;
   let attack = '';
-  if (has.att) {
+  if (A.A.att && group === 'SETTERS') {                 // setters: his own attacks are a side note, one line (any attacks)
+    const ev = A.A.ev;
+    attack = `<div class="card pl-card" id="pl-sec-attack"><h3 class="pl-h">Attacking <span class="pl-muted">- his own attacks</span></h3>
+      <table class="pl-tbl"><tr><th>All attacks</th><th class="num">K</th><th class="num">E</th><th class="num">BLK</th><th class="num">Att</th><th class="num">Eff</th><th class="num">K%</th></tr>
+        <tr><td><b>Total</b></td>${effTd(ev['#']||0, ev['=']||0, ev['/']||0, A.A.att)}<td class="num">${_plP(ev['#']||0, A.A.att)}</td></tr></table></div>`;
+  } else if (has.att) {
     const ev = A.A.ev;
     const comboRows = Object.entries(A.A.combos).sort((a, b) => b[1].att - a[1].att).filter(([, c]) => c.att >= 2)
       .map(([cc, c]) => `<tr><td>${COMBO_NAMES[cc] || cc} <span class="pl-muted">${cc}</span></td>${effTd(c.ev['#']||0, c.ev['=']||0, c.ev['/']||0, c.att)}</tr>`).join('');
@@ -6852,8 +6915,47 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
   }
 
   // -- Setting (setters) --
-  let setting = '';
+  let setting = '', setRot = '';
+  const Z4 = () => ({ k: 0, e: 0, bk: 0, a: 0 });
+  const effOf = x => x && x.a ? (x.k - x.e - x.bk) / x.a : null;
+  const sumOf = (o, list) => list.reduce((t, c) => { const v = o[c]; if (v) { t.k += v.k; t.e += v.e; t.bk += v.bk; t.a += v.a; } return t; }, Z4());
+  const minus = (x, y) => ({ k: x.k - y.k, e: x.e - y.e, bk: x.bk - y.bk, a: x.a - y.a });
+  const pct0 = (a, n) => n ? Math.round(a / n * 100) + '%' : '-';
+  const CALLS = CALL_ORDER.filter(c => c !== 'OVR');
   if (has.set) {
+    // By set call: his attacks-off-sets by set code, with the Reports pass-quality buttons; "All S" = every setter
+    const keys = plCallKeys(), CD = plSetCallData(sids, setN, keys), mineC = CD[num] || {}, teamC = {};
+    for (const o of Object.values(CD)) for (const [cc, v] of Object.entries(o)) { const t = teamC[cc] || (teamC[cc] = Z4()); t.k += v.k; t.e += v.e; t.bk += v.bk; t.a += v.a; }
+    const myTot = mineC.OVR || Z4(), tmTot = teamC.OVR || Z4();
+    const myOth = minus(myTot, sumOf(mineC, CALLS)), tmOth = minus(tmTot, sumOf(teamC, CALLS));
+    const cRow = (code, lbl, x, t, tot) => `<tr${tot ? ' style="font-weight:700"' : ''}><td>${code ? `<b>${code}</b> ` : ''}<span class="pl-muted"${tot ? ' style="color:var(--text)"' : ''}>${lbl}</span></td>`
+      + `<td class="num">${x.k}</td><td class="num">${x.e}</td><td class="num">${x.bk}</td><td class="num">${x.a}</td>`
+      + `<td class="num" style="font-weight:700;color:${effTone(effOf(x), x.a, effOf(t))}">${_plE(effOf(x))}</td><td class="num">${_plP(x.k, x.a)}</td>`
+      + `<td class="num">${tot ? '' : pct0(x.a, myTot.a)}</td><td class="num pl-muted">${_plE(effOf(t))}</td></tr>`;
+    const cRows = CALLS.filter(c => mineC[c]?.a).map(c => cRow(c, CALL_LABELS[c] || '', mineC[c], teamC[c] || Z4()))
+      .concat(myOth.a ? [cRow('', 'Other / no call', myOth, tmOth)] : []).concat(myTot.a ? [cRow('', 'Total', myTot, tmTot, true)] : []).join('');
+    const showLbl = keys[0] === 'all' ? 'all sets' : bucketOrder().filter(b => plCallBkt.has(b)).map(bucketLabel).join(' + ');
+    const chips = bucketOrder().map(b => `<button class="pl-chip${plCallBkt.has(b) ? ' on' : ''}" onclick="plCallBktToggle('${b}')">${bucketLabel(b)}</button>`).join('');
+    const callSec = `<div style="margin-top:14px"><h3 class="pl-h">By set call <span class="pl-muted">- attacks off his sets, ${showLbl}</span></h3>
+      <div class="pl-filters" style="margin:6px 0 8px">${chips}</div>
+      ${cRows ? `<table class="pl-tbl"><tr><th>Call</th><th class="num">K</th><th class="num">E</th><th class="num">BLK</th><th class="num">Att</th><th class="num">Eff</th><th class="num">K%</th><th class="num">Share</th><th class="num">All S Eff</th></tr>${cRows}</table>`
+        : '<div class="pl-muted" style="font-size:12px">No sets for this filter.</div>'}
+      <div class="pl-muted" style="font-size:11px;margin-top:6px">Share = his sets of that call / all his sets. All S Eff = every setter on that call in the same sessions and filter (benchmark). Other = any other set code (PP, XM, ...) or an attack with no set code. Matches = the same numbers as the Reports Setter Breakdown.</div></div>`;
+
+    // Setting by rotation (matches only, all sets): six tables, attacks off his sets by call
+    const RD = plSetRotData(num, sids, setN);
+    const rTbl = r => {
+      const o = RD[r] || {}, tot = o.OVR || Z4(), oth = minus(tot, sumOf(o, CALLS));
+      const row = (lbl, x, b) => `<tr${b ? ' style="font-weight:700"' : ''}><td>${lbl}</td><td class="num">${b ? '' : pct0(x.a, tot.a)}</td><td class="num">${x.k}</td><td class="num">${x.e}</td><td class="num">${x.bk}</td><td class="num">${x.a}</td>`
+        + `<td class="num" style="font-weight:700;color:${effTone(effOf(x), x.a)}">${_plE(effOf(x))}</td></tr>`;
+      const rows = CALLS.filter(c => o[c]?.a).map(c => row(`<b>${c}</b>`, o[c])).concat(oth.a ? [row('Other', oth)] : []).concat([row('Total', tot, true)]).join('');
+      return `<div><div style="font-size:12px;font-weight:700;color:var(--maroon);margin-bottom:4px">Rotation ${r} <span class="pl-muted" style="font-weight:400">setter in ${ROT_SETTER_ZONE[r]}, ${tot.a} sets</span></div>`
+        + (tot.a ? `<table class="pl-tbl"><tr><th>Call</th><th class="num">Share</th><th class="num">K</th><th class="num">E</th><th class="num">BLK</th><th class="num">A</th><th class="num">Eff</th></tr>${rows}</table>` : '<div class="pl-muted" style="font-size:11px">No sets.</div>') + '</div>';
+    };
+    setRot = `<div class="card pl-card" id="pl-sec-setrot"><h3 class="pl-h">Setting by rotation <span class="pl-muted">- attacks off his sets by call, matches only, all sets</span></h3>`
+      + (RD ? `<div class="pl-g3">${['1', '2', '3', '4', '5', '6'].map(rTbl).join('')}</div><div class="pl-muted" style="font-size:11px;margin-top:6px">Rotation = where he was in the lineup (Rotation 1 = setter in zone 1). Share = that call's part of his sets in the rotation. Practices have no rotations, and the pass buttons above do not apply here.</div>`
+        : '<div class="pl-muted" style="font-size:12px">Rotations come from matches only. Pick Matches or Both above (or a match in the session list) to see them.</div>') + '</div>';
+
     const ML = { perf: bucketLabel('perf'), good: bucketLabel('good'), med: bucketLabel('med'), oos: bucketLabel('oos'), fboth: 'Other first ball', transition: 'Transition' };
     const mixRows = Object.entries(SE.mix).map(([k, v]) => `<tr><td>${ML[k]}</td><td class="num">${v.n}</td><td class="num">${_plP(v.n, SE.n)}</td><td class="num" style="font-weight:700;color:${_plClr(v.eff, 0.35, 0.15)}">${_plE(v.eff)}</td><td class="num pl-muted">${_plE(v.team)}</td></tr>`).join('');
     const hitters = {};
@@ -6864,6 +6966,7 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
       .map(([an, r]) => `<tr><td>#${an} ${getPlayerName(an, lookSeason)}</td>${effTd(r.k, r.e, r.b, r.a)}</tr>`).join('');
     setting = `<div class="card pl-card" id="pl-sec-setting"><h3 class="pl-h">Setting <span class="pl-muted">- attacks off his sets, adjusted for pass quality</span></h3>
       <div class="pl-kpis" style="grid-template-columns:repeat(5,1fr)">${_plTile('Sets', SE.n)}${_plTile('Raw Eff', _plE(SE.raw))}${_plTile('Expected', _plE(SE.exp), '', 'var(--text-muted)')}${_plTile('EOE', _plD(SE.eoe), '', SE.eoe >= 0 ? 'var(--green)' : 'var(--red)')}${_plTile('Adjusted', _plE(SE.adj), '', 'var(--gold)')}</div>
+      ${callSec}
       <div class="pl-g2" style="margin-top:12px"><div><h3 class="pl-h">By situation</h3><table class="pl-tbl"><tr><th>Before the set</th><th class="num">Sets</th><th class="num">Share</th><th class="num">Eff</th><th class="num">Team</th></tr>${mixRows}</table></div>
       <div><h3 class="pl-h">By hitter he sets</h3>${hitRows ? `<table class="pl-tbl"><tr><th>Hitter</th><th class="num">K</th><th class="num">E</th><th class="num">BLK</th><th class="num">Att</th><th class="num">Eff</th></tr>${hitRows}</table>` : '<div class="pl-muted" style="font-size:11px">Available for whole sessions (not a single set).</div>'}
       ${myPA ? `<div class="pl-muted" style="font-size:11px;margin-top:8px">Setting points (attack results off his sets): <b style="color:${myPA.v.Set >= 0 ? 'var(--green)' : 'var(--red)'}">${myPA.v.Set >= 0 ? '+' : ''}${myPA.v.Set.toFixed(1)}</b> raw, ${myPA.w.Set >= 0 ? '+' : ''}${myPA.w.Set.toFixed(2)} weighted</div>` : ''}</div></div></div>`;
@@ -6915,7 +7018,7 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
       <div><div class="pl-muted" style="font-size:11px">Ace %</div>${_plSpark(tr.map(x => ({ ...x, v: x.sAtt >= 3 ? x.ace : null })), v => (v * 100).toFixed(0) + '%', '#3b8fd9')}</div>
     </div><div class="pl-muted" style="font-size:11px;margin-top:6px">Sessions with fewer than 3 attempts in a skill are skipped for that line.</div></div>`;
 
-  container.innerHTML = header + `<div class="pl-nav">${nav}</div>` + overview + rankSec + attack + setting + passing +
+  container.innerHTML = header + `<div class="pl-nav">${nav}</div>` + overview + rankSec + (group === 'SETTERS' ? setting + setRot + attack : attack + setting + setRot) + passing +
     (serving || defense ? `<div class="pl-g2">${serving}${defense}</div>` : '') + trends;
 }
 
