@@ -358,6 +358,8 @@ choice). Never shows who is above / below. NOT in the player portal (players.htm
 - Order for SETTERS: Overview, Rankings, Setting, Setting by rotation, then Attacking cut to ONE line (K E BLK Att
   Eff K%, shown when he has any attack). Other positions keep the full Attacking card first.
 - (Nov 30: these setter sections show actual numbers; weighted setting eff is in Skill rankings only.)
+- At a glance KPI tile for setters = "Setter Eff" = actual eff off his sets (`SE.raw`) + set count (user, Nov 30:
+  no adjusted number in the KPI tiles; it used to be "Setter Adjusted Eff" = SE.adj). Setter EOE tile unchanged.
 - Setting card (anyone with the Setting section, so liberos who set too): tiles, then "By set call" = attacks off his
   sets by set code (CALL_ORDER X5 V5 X6 V6 XP X8 X1 X2 X7, "Other / no call", Total): K E BLK Att Eff K% Share,
   "All S Eff" = every setter on that call in the same sessions / filter (eff colored via `effTone` vs that). Pass

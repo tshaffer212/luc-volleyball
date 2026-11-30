@@ -6894,7 +6894,7 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
     dig:   A.D.att ? _plTile('Dig good %', _plP((A.D.ev['#']||0) + (A.D.ev['+']||0), A.D.att), `${A.D.att} digs`) : null,
     digk:  A.digT ? _plTile('Dig to kill %', (A.digK / A.digT * 100).toFixed(0) + '%', `${A.digT} dig rallies`) : null,
     pa:    myPA ? _plTile('Points Added / set', (myPA.per >= 0 ? '+' : '') + myPA.per.toFixed(2), paRank, myPA.per >= 0 ? 'var(--green)' : 'var(--red)') : null,
-    sadj:  SE ? _plTile('Setter Adjusted Eff', _plE(SE.adj), `raw ${_plE(SE.raw)}, ${SE.n} sets`, 'var(--gold)') : null,
+    sadj:  SE ? _plTile('Setter Eff', _plE(SE.raw), `attacks off his sets, ${SE.n} sets`) : null,   // actual eff (user, Nov 30: no adjusted number in the KPI tiles)
     seoe:  SE ? _plTile('Setter EOE', _plD(SE.eoe), `expected ${_plE(SE.exp)}`, SE.eoe >= 0 ? 'var(--green)' : 'var(--red)') : null,
     ph:    A.ph.n >= 3 && npE !== null ? _plTile('Pass & Hit Eff change', _plD(phE - npE), `${_plE(phE)} after own pass vs ${_plE(npE)} (${A.ph.n}/${A.np.n} att)`, (phE - npE) >= 0 ? 'var(--green)' : 'var(--red)') : null,
   };
