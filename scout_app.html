@@ -6413,7 +6413,7 @@ const PL_GROUP_PLURAL = { OUTSIDES:'outsides', OPPOSITES:'opposites', MIDDLES:'m
 function _plEmpty() {
   const ev = () => ({ ev:{}, att:0 });
   return { A:{ ev:{}, att:0, combos:{} }, S:ev(), SQ:ev(), SM:ev(), R:ev(), RM:ev(), RQ:ev(), B:ev(), D:ev(), E:ev(),
-           zones:{}, digK:0, digT:0, srvq:[0,0,0,0], fb:[0,0], so:[0,0,0,0], rot:{}, ph:{ n:0,k:0,e:0,b:0,w:0 }, np:{ n:0,k:0,e:0,b:0,w:0 }, pg:{},
+           zones:{}, digK:0, digT:0, srvq:[0,0,0,0], atkq:{}, fb:[0,0], so:[0,0,0,0], rot:{}, ph:{ n:0,k:0,e:0,b:0,w:0 }, np:{ n:0,k:0,e:0,b:0,w:0 }, pg:{},
            setters:{}, sets:new Set(), sessions:new Set(), trend:[] };
 }
 function _plAddEv(t, src) { for (const [e, n] of Object.entries(src || {})) t[e] = (t[e] || 0) + n; }
@@ -6437,6 +6437,7 @@ function plAggregate(pnum, sids, setN) {
       for (const [z, zd] of Object.entries(ps.rcv_zones || {})) { const zz = o.zones[z] || (o.zones[z] = { ev:{}, att:0 }); _plAddEv(zz.ev, zd.evals); zz.att += zd.attempts || 0; }
       o.digK += ps.dig_kill_rallies || 0; o.digT += ps.dig_total_rallies || 0;
       if (ps.srv_q) for (let i = 0; i < 4; i++) o.srvq[i] += ps.srv_q[i] || 0;   // Serve Score inputs
+      for (const [kq, v] of Object.entries(ps.atk_q || {})) { const t = o.atkq[kq] || (o.atkq[kq] = [0,0,0,0]); for (let i = 0; i < 4; i++) t[i] += v[i] || 0; }   // attacking by situation
       const A = sk.A, R = sk.R, S = sk.S;
       o.trend.push({ sid, date: s.date, label: s.type === 'match' ? 'vs ' + (s.opponent || '?') : 'Practice', type: s.type,
         eff: A?.attempts ? ((A.evals['#']||0) - (A.evals['=']||0) - (A.evals['/']||0)) / A.attempts : null, aAtt: A?.attempts || 0,
@@ -6637,7 +6638,10 @@ function plSetRotData(num, sids, setN) {
 //   pass: each pass counts by its grade's weight; points follow the selected pass scale (3-pt: # 3, + and ! 2, - 1,
 //   / 0.5, = 0). 3-point pass 20%, 2-point 20%, 1-point 10%, overpass 20%, error 30%.
 const PL_WEIGHTS = { pass: { '#': 0.20, '+': 0.20, '!': 0.20, '-': 0.10, '/': 0.20, '=': 0.30 },
-                     set:  { '3': 0.30, '2': 0.35, '1': 0.05, 'T': 0.30 } };
+                     set:  { '3': 0.30, '2': 0.35, '1': 0.05, 'T': 0.30 },
+                     atk:  { OUTSIDES:  { '3': 0.10, '2': 0.25, '1': 0.15, BIC: 0.25, T: 0.25 },
+                             MIDDLES:   { '3': 0.30, '2': 0.40, T: 0.30 },
+                             OPPOSITES: { '3': 0.10, '2': 0.20, '1': 0.20, DB: 0.25, T: 0.25 } } };
 function plPassW(ev) {             // weighted pass rating for an evals dict (null when no graded passes)
   const W = PL_WEIGHTS.pass || {}; let num = 0, den = 0;
   for (const [c, n] of Object.entries(ev || {})) { const w = W[c]; if (!w || !n) continue; num += w * n * passPtsFromEvals({ [c]: 1 }); den += w * n; }
@@ -6677,6 +6681,29 @@ function plServeScore(q) { return q && q[0] ? (1.1 * q[2] + 0.3 * q[3] - 2.5 * q
 function srvQOf(ps, sKey) { return sKey === 'SQ' ? ps?.srv_qt?.Q : sKey === 'SM' ? ps?.srv_qt?.M : ps?.srv_q; }
 function addSrvQ(dst, q) { if (q) for (let i = 0; i < 4; i++) dst[i] += q[i] || 0; return dst; }
 function fmtSrvScore(q) { const v = plServeScore(q); return v === null ? '-' : v.toFixed(2); }
+//   atk (Skill rankings Attacking row, by position): attack eff by situation, weighted. Situation = the pass before
+//   our first attack after our reception (3 / 2 / 1-point), else transition; BIC (XP / VP) and D-ball (X8 / V8) are
+//   their own buckets when his position has a weight for them. Other first ball (and buckets with no weight) left out.
+const PL_ATK_PH = { '#': '3', '+': '2', '!': '2', '-': '1', 'T': 'T' };
+function plAtkW(q, group) {            // q = plAggregate atkq {'phase|class': [k, e, bk, a]}
+  const W = (PL_WEIGHTS.atk || {})[group]; if (!W || !q) return null;
+  const g = {};
+  for (const [key, v] of Object.entries(q)) {
+    const [ph, cls] = key.split('|');
+    const b = cls === 'bic' && W.BIC ? 'BIC' : cls === 'db' && W.DB ? 'DB' : PL_ATK_PH[ph];
+    if (!b || !W[b]) continue;
+    const t = g[b] || (g[b] = [0, 0, 0, 0]); for (let i = 0; i < 4; i++) t[i] += v[i];
+  }
+  let num = 0, den = 0;
+  for (const [b, t] of Object.entries(g)) { if (!t[3]) continue; num += W[b] * (t[0] - t[1] - t[2]) / t[3]; den += W[b]; }
+  return den ? num / den : null;
+}
+function plAtkHow(group) {
+  const W = (PL_WEIGHTS.atk || {})[group] || {}, p = b => Math.round((W[b] || 0) * 100) + '%';
+  const parts = [['3', '3-pt pass'], ['2', '2-pt pass'], ['1', '1-pt pass'], ['BIC', 'BIC (XP / VP)'], ['DB', 'D-ball (X8 / V8)'], ['T', 'transition']]
+    .filter(([b]) => W[b]).map(([b, l]) => `${l} ${p(b)}`);
+  return `weighted attack eff by situation (${parts.join(', ')}); before = (K - E - BLK) / Att`;
+}
 function plBefore(v, fmt) {        // the "before" number next to a weighted one
   return v === null || v === undefined || !isFinite(v) ? '' : ` <span class="pl-muted" style="font-size:11px;font-weight:400;white-space:nowrap">before ${fmt(v)}</span>`;
 }
@@ -6844,7 +6871,10 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
     const SEv = {}; const sev = pn => (pn in SEv) ? SEv[pn] : (SEv[pn] = plSetterEval(pn, sids, setN));
     const sgn = (v, d) => (v > 0 ? '+' : '') + v.toFixed(d);
     const SK = {
-      Attack: { lbl: 'Attacking', how: 'attack eff (K - E - BLK) / Att', val: pn => agg[pn].A.att ? _plEffOf(agg[pn].A) : null, fmt: v => fmtEff3(v),
+      Attack: (PL_WEIGHTS.atk || {})[group] ? { lbl: 'Attacking', how: plAtkHow(group), fmt: v => fmtEff3(v),
+          val: pn => plAtkW(agg[pn].atkq, group), before: pn => agg[pn].A.att ? _plEffOf(agg[pn].A) : null,
+          avg: L => { const q = {}; L.forEach(p => { for (const [kq, v] of Object.entries(agg[p].atkq)) { const t = q[kq] || (q[kq] = [0, 0, 0, 0]); for (let i = 0; i < 4; i++) t[i] += v[i]; } }); return plAtkW(q, group); } }
+        : { lbl: 'Attacking', how: 'attack eff (K - E - BLK) / Att', val: pn => agg[pn].A.att ? _plEffOf(agg[pn].A) : null, fmt: v => fmtEff3(v),
         avg: L => { const a = L.reduce((t, p) => t + agg[p].A.att, 0); return a ? L.reduce((t, p) => t + ev(agg[p].A, '#') - ev(agg[p].A, '=') - ev(agg[p].A, '/'), 0) / a : null; } },
       Pass: { lbl: 'Passing', how: `weighted pass rating (${rcvPassScale}-pt points; before = plain average)`, val: pn => agg[pn].R.att ? plPassW(agg[pn].R.ev) : null, fmt: v => v.toFixed(2),
         before: pn => agg[pn].R.att ? passAvgFromEvals(agg[pn].R.ev, agg[pn].R.att) : null,

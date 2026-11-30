@@ -400,6 +400,17 @@ skill is ranked on the weighted number and shows "before" (plain number + plain 
   else 3); attached per session and per set (luc_player_store); never copied to virtual players.
   Check (Fall 2027 matches): #27 Klein 0.817 (#1 of 4 middles, before #2), #22 Anderson 0.841, #24 DesLauriers
   0.880, #2 Winokur 1.102, #16 Smits Van Oyen 1.187. Rankings only; nothing else on the page changed.
+- Attacking by position (Nov 30, Skill rankings Attacking row only; before = plain (K - E - BLK) / Att, rank on
+  the weighted): `PL_WEIGHTS.atk` = OUTSIDES 3-pt pass 10%, 2-pt 25%, 1-pt 15%, BIC 25%, transition 25%; MIDDLES
+  3-pt 30%, 2-pt 40%, transition 30%; OPPOSITES 3-pt 10%, 2-pt 20%, 1-pt 20%, D-ball 25%, transition 25%. User
+  answers: BIC (XP + VP) / D-ball (X8 + V8) are their own bucket in ANY situation (first ball or transition) for the
+  position that has that weight; middles' attacks after a 1-pt pass (and everyone's after another grade 'o') are
+  left out of the weighted number. Setters / liberos keep the plain Attacking row. `plAtkW(atkq, group)`,
+  `plAtkHow(group)`; plAggregate sums player_session `atk_q` = {'phase|class': [k, e, bk, a]} from aggregate.py
+  `attack_situations()` (phase = our reception grade for our first attack after it, else 'T', rallies cut at
+  each serve like Points Added; class bic / db / x; sessions + per set, all attacks counted). Check (Fall 2027
+  matches): #27 Klein .676 (before .635), #2 Winokur .502 (.346, #2 of 4 before #4: only 4 attacks after a
+  2-pt pass carry 40%), #22 Anderson .273 (.403), #24 DesLauriers .436 (.429), #9 Chacinski .330 (.423).
 - Serve Score everywhere (Nov 30, user: "the go to number"): last, bold column of every serving table on the coach
   dashboard, 2 decimals, lower = better, header tooltip explains it: S&R tab serve tables (all / float / topspin,
   `srvQOf(ps, sKey)` -> srv_q / srv_qt.Q / srv_qt.M), Reports Serve & Receive sheet (players, group and team

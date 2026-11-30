@@ -818,6 +818,42 @@ def add_srv(dst, r):
             tgt[j] = round(tgt[j] + v[j], 1)
 
 
+# Coach Player tab Skill rankings (attacking by situation): each hitter -> 'phase|class' -> [k, e, bk, a].
+# phase = grade of our reception when this is our first attack after it ('#', '+', '!', '-', 'o' other grade),
+# else 'T' (transition); class = 'bic' (XP / VP), 'db' (X8 / V8) or 'x'. Rallies are cut at each serve, so it
+# works for matches and practices (same situations as Points Added).
+ATK_SIT_CLASS = {'XP': 'bic', 'VP': 'bic', 'X8': 'db', 'V8': 'db'}
+
+
+def attack_situations(actions, loyola_side='both'):
+    out = {}
+    rcv, fb_used = {}, set()
+    for a in actions:
+        sk = a.get('skill_code')
+        if sk == 'S':
+            rcv, fb_used = {}, set()
+        side = a.get('team_side')
+        if sk == 'R' and side not in rcv:
+            rcv[side] = a.get('evaluation', '')
+        if sk != 'A':
+            continue
+        if side in rcv and side not in fb_used:
+            g = rcv[side]
+            phase = g if g in ('#', '+', '!', '-') else 'o'
+        else:
+            phase = 'T'
+        fb_used.add(side)
+        if loyola_side != 'both' and side != loyola_side:
+            continue
+        pn = a.get('player_num', '')
+        if not pn:
+            continue
+        ev = a.get('evaluation', '')
+        q = out.setdefault(pn, {}).setdefault(phase + '|' + ATK_SIT_CLASS.get(a.get('combo_code') or '', 'x'), [0, 0, 0, 0])
+        q[0] += int(ev == '#'); q[1] += int(ev == '='); q[2] += int(ev == '/'); q[3] += 1
+    return out
+
+
 def compute_match_rotation_stats(actions, loyola_side='both', with_q=False, q_rot=True):
     """
     Build rotation-based match report tables from LUC-only match actions.
@@ -1461,7 +1497,7 @@ def add_virtual_players(output, sets_out):
 
         def copy_ps(ps, sid=None):
             sk = {k: x for k, x in (ps.get('skills') or {}).items() if k in keep}
-            out = {k: x for k, x in ps.items() if k not in ('skills', 'srv_q', 'srv_qt')}
+            out = {k: x for k, x in ps.items() if k not in ('skills', 'srv_q', 'srv_qt', 'atk_q')}
             out.update(player_num=num, skills=sk, virtual=True,
                        actions=sum(x.get('attempts', 0) for k, x in sk.items() if k not in ('RM', 'RQ')))
             if sid:
@@ -2069,6 +2105,9 @@ def main(raw_path, out_path):
             if (pnum, sid) in player_session:
                 attach_srv(player_session[(pnum, sid)], r)
                 add_srv(player_season[(pnum, season)], r)
+        for pnum, q in attack_situations(s.get('actions', []), loyola_side).items():   # attacking by situation
+            if (pnum, sid) in player_session:
+                player_session[(pnum, sid)]['atk_q'] = q
 
     # Build sid → is_match lookup for zone derivation
     sid_is_match = {f"{s['season']}|{s['file']}": (s.get('type') == 'match') for s in sessions_raw}
@@ -2977,6 +3016,9 @@ def main(raw_path, out_path):
         for pnum, r in serve_ratings(acts, ls).items():       # Serve Score inputs, this set
             if pnum in store:
                 attach_srv(store[pnum], r)
+        for pnum, q in attack_situations(acts, ls).items():   # attacking by situation, this set
+            if pnum in store:
+                store[pnum]['atk_q'] = q
         return dict(store)
 
     idx_by_sid = {e['id']: e for e in sessions_index}
