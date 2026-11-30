@@ -6843,7 +6843,7 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
         <span class="pl-sep"></span>
         <span class="pl-muted" style="font-size:11px">Compare to</span>
         <select onchange="plSetCompare(this.value)"><option value="pos" ${plCompare === 'pos' ? 'selected' : ''}>${PL_POSS[group] || 'Position'} average</option><option value="team" ${plCompare === 'team' ? 'selected' : ''}>Team average</option></select>
-        <button class="rpt-export-btn" style="margin-left:auto" onclick="exportPlayerPDF()">Export player report</button>
+        <button class="rpt-export-btn" style="margin-left:auto" onclick="exportWeightCheatSheet()" title="One printable page: how each skill is weighted at each position in the Skill rankings">Weighting cheat sheet</button><button class="rpt-export-btn" onclick="exportPlayerPDF()">Export player report</button>
       </div>
     </div>`;
 
@@ -7369,6 +7369,167 @@ function exportPlayerPDF() {
   win.document.close();
 }
 
+
+// -- Coaches' weighting cheat sheet (Player tab header button, coach dashboard only): ONE printable page that shows
+//    how each skill is weighted at each position in the Skill rankings. Built from the live settings
+//    (DATA.pa_weights = Points Added share by position, PL_WEIGHTS = pass / set / attack weights), so it always
+//    matches what the rankings use.
+function _wcsHtml(dateStr) {
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const prog = "Loyola Men's Volleyball";
+  const pct = w => w ? Math.round(w * 100) + '%' : '-';
+  const PW = DATA.pa_weights || {}, ORDER = ['OUTSIDES', 'MIDDLES', 'OPPOSITES', 'SETTERS', 'LIBEROS'];
+  const ordered = obj => [...ORDER.filter(g => obj[g]), ...Object.keys(obj).filter(g => !ORDER.includes(g))];
+  const groups = ordered(PW);
+  const posHd = g => `<th class="num">${esc(PL_POSS[g] || g)}<div class="sub">${esc(PL_POS[g] || g)}</div></th>`;
+  const LBL = { Attack: 'Attacking', Pass: 'Passing', Serve: 'Serving', Block: 'Blocking', Dig: 'Defense', Set: 'Setting', Competition: 'Competition' };
+  const HOW = { Attack: 'eff, weighted by situation', Pass: 'pass rating, weighted by grade', Serve: 'Serve Score, lower is better',
+                Block: 'block points per set', Dig: 'digs per set', Set: 'eff off his sets', Competition: '6v6 practice + match sets' };
+  const skills = ['Attack', 'Pass', 'Serve', 'Block', 'Dig', 'Set', 'Competition'].filter(c => PA_WCOLS.includes(c));
+
+  // 1. Share of each player's score, by position
+  const topW = {}; groups.forEach(g => { topW[g] = Math.max(...skills.map(c => PW[g][c] || 0)); });
+  const shareRows = skills.map(c => `<tr><td><b>${LBL[c]}</b> <span class="sub">${HOW[c]}</span></td>${groups.map(g => {
+      const w = PW[g][c] || 0; return `<td class="num ${w >= 0.05 ? (w === topW[g] ? 'big top' : 'big') : 'low'}">${pct(w)}</td>`; }).join('')}</tr>`).join('')
+    + `<tr class="tot"><td>Total</td>${groups.map(g => `<td class="num">${pct(skills.reduce((t, c) => t + (PW[g][c] || 0), 0))}</td>`).join('')}</tr>`;
+
+  // 2a. Attacking by position
+  const AW = PL_WEIGHTS.atk || {}, AG = ordered(AW);
+  const ASIT = [['3', '3-pt pass (#)'], ['2', '2-pt pass (+ or !)'], ['1', '1-pt pass (-)'], ['BIC', 'BIC (XP, VP)'], ['DB', 'D-ball (X8, V8)'], ['T', 'Transition']];
+  const atkRows = ASIT.filter(([b]) => AG.some(g => AW[g][b])).map(([b, l]) => `<tr><td>${l}</td>${AG.map(g => `<td class="num ${AW[g][b] ? 'big' : 'low'}">${pct(AW[g][b])}</td>`).join('')}</tr>`).join('');
+  const plainAtk = groups.filter(g => !AW[g]).map(g => PL_GROUP_PLURAL[g] || g.toLowerCase());
+  // 2b. Setting (setters)
+  const SW = PL_WEIGHTS.set || {};
+  const setRows = [['3', 'After a 3-pt pass (#)'], ['2', 'After a 2-pt pass (+ or !)'], ['1', 'After a 1-pt pass (-)'], ['T', 'Transition']]
+    .filter(([b]) => SW[b] !== undefined).map(([b, l]) => `<tr><td>${l}</td><td class="num ${SW[b] ? 'big' : 'low'}">${pct(SW[b])}</td></tr>`).join('');
+  // 2c. Passing by grade
+  const PWt = PL_WEIGHTS.pass || {}, base = PWt['#'] || 0;
+  const xOf = w => base && w ? (Math.round(w / base * 10) / 10) + 'x' : '-';
+  const passRows = [['#', 'Perfect', 3, 4], ['+', 'Good', 2, 3], ['!', 'OK', 2, 2], ['-', 'Poor', 1, 1], ['/', 'Overpass', 0.5, 0.5], ['=', 'Error (aced)', 0, 0]]
+    .map(([c, l, p3, p4]) => `<tr><td><b>${esc(c)}</b> ${l}</td><td class="num">${p3}</td><td class="num">${p4}</td><td class="num big">${pct(PWt[c])}</td><td class="num">${xOf(PWt[c])}</td></tr>`).join('');
+  // 2d. Serve rating (aggregate.py serve_ratings)
+  const srvRows = [['Service error', 5], ['Opponent 3-pt pass (#)', 4], ['Opponent 2-pt pass (+ or !)', 3], ['Opponent 1-pt pass (-)', 2], ['Opponent overpass (/)', 1.5], ['Ace', 1]]
+    .map(([l, v]) => `<tr><td>${l}</td><td class="num big">${v}</td></tr>`).join('');
+
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Skill rankings weighting - coaches cheat sheet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --maroon:#7a0026; --text:#1c1b19; --muted:#6b6760; --dim:#9a958c; --border:#d9d5cc; --rule:#ebe7df; --tint:#f4f2ed;
+          --serif:"Source Serif 4","Iowan Old Style",Charter,Georgia,serif; --sans:"IBM Plex Sans",-apple-system,"Helvetica Neue",Arial,sans-serif; }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:var(--sans);font-size:10.5px;color:var(--text);font-variant-numeric:tabular-nums;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  @page{size:letter portrait;margin:.35in}
+  .pg{width:730px;margin:0 auto;background:#fff}
+  @media screen{ body{background:#8a8780;padding:14px 0} .pg{box-shadow:0 2px 12px rgba(0,0,0,.35);padding:22px 24px} }
+  .bar{display:flex;justify-content:space-between;align-items:flex-end;padding:0 0 5px;border-bottom:2px solid var(--text)}
+  .bar b{font-size:9.5px;letter-spacing:1.3px;text-transform:uppercase;color:var(--maroon);font-weight:700}
+  .bar span{font-size:9px;color:var(--muted)}
+  h1{font-family:var(--serif);font-size:25px;font-weight:700;letter-spacing:-.4px;line-height:1.1;margin:11px 0 3px}
+  .lede{font-size:11px;color:var(--muted);line-height:1.4;margin-bottom:12px}
+  h2{font-family:var(--serif);font-size:15px;font-weight:700;margin:0 0 5px;padding-bottom:3px;border-bottom:1px solid var(--text)}
+  h3{font-family:var(--serif);font-size:13px;font-weight:700;margin:0 0 4px}
+  h3 span, h2 span{font-family:var(--sans);font-size:9.5px;font-weight:500;color:var(--muted)}
+  table{width:100%;border-collapse:collapse}
+  th{font-size:9px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:600;text-align:left;padding:3px 6px;border-bottom:1px solid var(--border);vertical-align:bottom}
+  th .sub{text-transform:none;letter-spacing:0;font-weight:400;font-size:8px;color:var(--dim)}
+  td{padding:3px 6px;border-bottom:1px solid var(--rule);vertical-align:middle}
+  td .sub, span.sub{font-size:9px;color:var(--muted);font-weight:400}
+  .num{text-align:right}
+  td.big{font-weight:700}
+  td.top{color:var(--maroon)}
+  td.low{color:var(--dim)}
+  tr.tot td{border-top:1px solid var(--text);border-bottom:none;font-weight:600;color:var(--muted)}
+  .sec{margin-bottom:13px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:13px 22px}
+  .card{break-inside:avoid}
+  .note{font-size:9.5px;color:var(--muted);line-height:1.4;margin-top:4px}
+  .note b{color:var(--text);font-weight:600}
+  .formula{font-family:var(--serif);font-size:12px;background:var(--tint);border-left:3px solid var(--maroon);padding:5px 8px;margin:2px 0 5px;line-height:1.35}
+  .plain td:first-child{width:92px;font-weight:700}
+  .foot{border-top:2px solid var(--text);margin-top:12px;padding-top:6px;font-size:9.5px;color:var(--muted);line-height:1.45}
+  .foot b{color:var(--text)}
+</style></head><body><div class="pg">
+  <div class="bar"><b>${esc(prog)}, coaches cheat sheet</b><span>Generated ${esc(dateStr)}</span></div>
+  <h1>Skill rankings: how each skill is weighted</h1>
+  <div class="lede">What the Player tab's Skill rankings count at each position, so you can explain a player's rank to him.
+    The weights below are used ONLY in the Skill rankings; every other number on the dashboard is the actual number.</div>
+
+  <div class="sec card">
+    <h2>1. Share of each player's score, by position <span>(Points Added weights)</span></h2>
+    <table><tr><th>Skill <div class="sub">what it is ranked on</div></th>${groups.map(posHd).join('')}</tr>${shareRows}</table>
+    <div class="note"><b>Bold</b> = 5% or more: the skill is a row in that position's Skill rankings (rows listed biggest weight first);
+      <b style="color:var(--maroon)">maroon</b> = the biggest piece of that position's score. Grey = under 5%: it still counts in his
+      Overall score but is not ranked on its own. <b>Overall</b> rank = Points Added (each skill's points vs the average touch,
+      times these weights), players with 10+ touches.</div>
+  </div>
+
+  <div class="sec">
+    <h2>2. How each ranked skill is measured</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Attacking <span>weighted by situation, by position</span></h3>
+        <table><tr><th>Situation</th>${AG.map(posHd).join('')}</tr>${atkRows}</table>
+        <div class="note">Efficiency <b>(K - E - BLK) / Att</b> in each situation, then combined with these weights (a situation
+          with no attacks is skipped and the rest re-weighted). Situation = the pass before our first attack after we receive
+          serve; every later attack in the rally = transition. BIC and D-ball are their own situation (first ball or transition)
+          for the position with a weight for them. "-" = not counted.${plainAtk.length ? ` ${esc(plainAtk.join(' and ').replace(/^./, c => c.toUpperCase()))}: plain (K - E - BLK) / Att.` : ''}</div>
+      </div>
+      <div class="card">
+        <h3>Passing <span>weighted by grade, all positions</span></h3>
+        <table><tr><th>Grade</th><th class="num">3-pt<div class="sub">points</div></th><th class="num">4-pt<div class="sub">points</div></th><th class="num">Weight</th><th class="num">Counts as<div class="sub">vs a #</div></th></tr>${passRows}</table>
+        <div class="note">Each pass counts by its grade's weight: rating = sum of (weight x points) / sum of weights over his passes,
+          on the pass scale selected (3-pt by default). So an error (aced) counts ${xOf(PWt['='])} a perfect pass and a poor pass
+          ${xOf(PWt['-'])}.</div>
+      </div>
+      <div class="card">
+        <h3>Setting <span>setters, weighted by situation</span></h3>
+        <table><tr><th>Situation</th><th class="num">Weight</th></tr>${setRows}</table>
+        <div class="note">Efficiency of the attacks off his sets, <b>(K - E - BLK) / Att</b>, in each situation, then weighted.
+          Situation = the pass before our first set after we receive serve; later sets = transition. Anyone else who sets
+          (e.g. liberos): plain eff off his sets.</div>
+      </div>
+      <div class="card">
+        <h3>Serving <span>Serve Score, lower is better</span></h3>
+        <div class="formula">Serve Score = (1.1 x errors + 0.3 x attempts x avg serve rating - 2.5 x aces) / attempts</div>
+        <table><tr><th>Serve result</th><th class="num">Serve rating</th></tr>${srvRows}</table>
+        <div class="note">Same as 1.1 x error rate + 0.3 x avg serve rating - 2.5 x ace rate: aces bring it down the most, errors
+          push it up. No pass coded: rating from the serve grade (+ 2, ! 3, - 4, / 1.5, other 3). Also the bold last column
+          of every serving table.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec card">
+    <h2>3. Not weighted <span>(plain numbers)</span></h2>
+    <table class="plain">
+      <tr><td>Blocking</td><td>Block points per set: stuff block 1, block touch 0.5.</td></tr>
+      <tr><td>Defense</td><td>Digs per set (dig errors not counted).</td></tr>
+      <tr><td>Competition</td><td>Practice 6v6 points vs his position group's average, divided by 2, plus match sets won minus sets lost
+        (by his share of each set's rallies), divided by 2.</td></tr>
+    </table>
+  </div>
+
+  <div class="foot"><b>How ranks work:</b> each player is ranked against the teammates at his position with attempts in the
+    sessions in view (the Player tab filters apply); ties share a rank. A weighted skill is ranked on the weighted number and
+    the tab also shows "before" = his plain number and rank. The #1 number and position average never show names.</div>
+</div>
+<script>
+window.addEventListener('load', function () {
+  var ready = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
+  Promise.race([ready, new Promise(function (r) { setTimeout(r, 2500); })]).then(function () {
+    if (!window.__noPrint) { setTimeout(function () { window.focus(); window.print(); }, 300); window.onafterprint = function () { window.close(); }; }
+  });
+});
+<\/script></body></html>`;
+}
+function exportWeightCheatSheet() {
+  const win = window.open('', '_blank', 'width=900,height=1000');
+  if (!win) { alert('Please allow pop-ups for this page to print the cheat sheet.'); return; }
+  win.document.open();
+  win.document.write(_wcsHtml(new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })));
+  win.document.close();
+}
 
 function buildEvalPills(evals, total) {
   if (!evals || !total) return '';
