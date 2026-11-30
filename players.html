@@ -268,7 +268,7 @@ async function openScouting() {
 document.getElementById('lpw').addEventListener('keydown', e => { if (e.key === 'Enter') signIn(); });
 
 // -- State --------------------------------------------------------------------
-const F = { season: null, type: 'match', sel: null, set: 'all', scale: '4', tab: 'servrcv', sdPhase: 'all' };
+const F = { season: null, type: 'match', sel: null, set: 'all', scale: '3', tab: 'servrcv', sdPhase: 'all' };   // 3-point pass scale by default
 const POS = { '1': 'Libero', '2': 'Outside Hitter', '3': 'Opposite', '4': 'Middle', '5': 'Setter' };
 const POSG = { '1': 'LIBEROS', '2': 'OUTSIDES', '3': 'OPPOSITES', '4': 'MIDDLES', '5': 'SETTERS' };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

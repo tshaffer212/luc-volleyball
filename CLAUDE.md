@@ -45,6 +45,23 @@ Current: Stainslaw -> Stanislaw (#9 Chacinski). When renaming a current player, 
 
 ---
 
+## Every change goes to EVERY team's dashboard (user rule, Nov 29, 2026)
+
+Any change to the coach dashboard (`dashboard_template.html`, `parse_dvw.py`, `aggregate.py`) must also be made in
+the Volley App engine (`../Volley App/engine/`, same patch; "Loyola" text becomes `${htm(TEAM.name)}`, team-specific
+choices become profile settings) so the other teams' dashboards (UCLA and any team added later) get it too. Then run
+`python3 tools/update_all_teams.py` in `../Volley App`: it checks Loyola (parse / data / views identical + a
+code-sync step that fails if a live template line is missing from the engine) and rebuilds every other team.
+Changes to `players.html` / the portal stay Loyola-only until the portal is in the engine.
+
+## Pass scale default = 3-point (Nov 29, 2026)
+
+Every page opens on the 3-point pass scale (coaches' choice); 4-point stays a button. Coach dashboard / scout_app:
+`let rcvPassScale = '3'` + `paintPassScaleBtns()` at init (static S&R / Reports toggles), player portal:
+`F.scale: '3'` in players.html. Engine: team profile `display.pass_scale` (default "3").
+
+---
+
 ## Data Pipeline
 
 ```

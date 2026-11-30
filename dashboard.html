@@ -847,8 +847,8 @@
     </select></div>
     <div class="filter-sep"></div>
     <div><label>Pass Scale</label><br><div style="display:flex;gap:4px;margin-top:4px">
-      <button onclick="setRcvPassScale('4')" id="rpt-scale-4" style="padding:5px 11px;border-radius:4px;border:1px solid var(--border);cursor:pointer;font-size:12px;background:var(--maroon);color:#fff">4-pt</button>
-      <button onclick="setRcvPassScale('3')" id="rpt-scale-3" style="padding:5px 11px;border-radius:4px;border:1px solid var(--border);cursor:pointer;font-size:12px;background:var(--surface2);color:var(--text)">3-pt</button>
+      <button onclick="setRcvPassScale('4')" id="rpt-scale-4" style="padding:5px 11px;border-radius:4px;border:1px solid var(--border);cursor:pointer;font-size:12px;background:var(--surface2);color:var(--text)">4-pt</button>
+      <button onclick="setRcvPassScale('3')" id="rpt-scale-3" style="padding:5px 11px;border-radius:4px;border:1px solid var(--border);cursor:pointer;font-size:12px;background:var(--maroon);color:#fff">3-pt</button>
     </div></div>
     <div class="filter-sep" id="rpt-set-sep" style="display:none"></div>
     <div id="rpt-set-filter" style="display:none"><label>Set</label><br>
@@ -1023,8 +1023,8 @@
     </div></div>
     <div class="filter-sep"></div>
     <div><label>Pass Scale</label><br><div style="display:flex;gap:4px;margin-top:4px">
-      <button onclick="setRcvPassScale('4')" id="sr-scale-4" style="padding:5px 11px;border-radius:4px;border:1px solid var(--border);cursor:pointer;font-size:12px;background:var(--maroon);color:#fff">4-pt</button>
-      <button onclick="setRcvPassScale('3')" id="sr-scale-3" style="padding:5px 11px;border-radius:4px;border:1px solid var(--border);cursor:pointer;font-size:12px;background:var(--surface2);color:var(--text)">3-pt</button>
+      <button onclick="setRcvPassScale('4')" id="sr-scale-4" style="padding:5px 11px;border-radius:4px;border:1px solid var(--border);cursor:pointer;font-size:12px;background:var(--surface2);color:var(--text)">4-pt</button>
+      <button onclick="setRcvPassScale('3')" id="sr-scale-3" style="padding:5px 11px;border-radius:4px;border:1px solid var(--border);cursor:pointer;font-size:12px;background:var(--maroon);color:#fff">3-pt</button>
     </div></div>
   </div>
 
@@ -1740,6 +1740,7 @@ function showTab(name) {
 
 // --- INIT ---------------------------------------------------------------------
 function init() {
+  paintPassScaleBtns();   // default pass scale (3-point) on the static toggles
   // All sessions (practice + match) are now included
   const validSids = new Set(DATA.sessions.map(s => s.id));
   for (const key of Object.keys(DATA.player_session)) {
@@ -1838,15 +1839,17 @@ function syncSeason(value) {
 }
 
 // -- Pass scale toggle (S&R tab) -----------------------------------------------
-function setRcvPassScale(scale) {
-  rcvPassScale = scale;
-  // Keep both toggles (S&R tab + Reports tab) in sync
+function paintPassScaleBtns() {            // both toggles (S&R tab + Reports tab) show the scale in use
   ['sr','rpt'].forEach(pfx => ['4','3'].forEach(s => {
     const btn = document.getElementById(`${pfx}-scale-${s}`);
     if (!btn) return;
-    btn.style.background = (s === scale) ? 'var(--maroon)' : 'var(--surface2)';
-    btn.style.color = (s === scale) ? '#fff' : 'var(--text)';
+    btn.style.background = (s === rcvPassScale) ? 'var(--maroon)' : 'var(--surface2)';
+    btn.style.color = (s === rcvPassScale) ? '#fff' : 'var(--text)';
   }));
+}
+function setRcvPassScale(scale) {
+  rcvPassScale = scale;
+  paintPassScaleBtns();
   refreshRcvHeaders();
   // Re-render whichever tab is visible
   if (document.getElementById('tab-reports')?.classList.contains('active')) renderReports();
@@ -9475,7 +9478,7 @@ const ZONE_COLORS_SR = { '1': MAROON, '5': '#888888', '6': GOLD };
 
 // -- Pass-scale toggle ---------------------------------------------------------
 // '4' = 4-point (#=4,+=3,!=2,-=1,/=0.5), '3' = 3-point (#=3,+=2,-=1,/=0.5)
-let rcvPassScale = '4';
+let rcvPassScale = '3';   // default 3-point (coaches' choice, Nov 29, 2026); 4-point stays a button
 
 // Total pass points for an evals dict on the selected scale. Every pass average in
 // the dashboard is computed from raw evals through here, so the toggle applies everywhere.
