@@ -370,6 +370,20 @@ choice). Never shows who is above / below. NOT in the player portal (players.htm
   `match_rot_stats.setter_rot[num][rot].c` (matches only, all sets; pass buttons don't apply). Practices-only view
   shows a note. Not in the player portal. Same patch in the engine template.
 
+### Player tab weighted grading (coach dashboard only, Nov 30, 2026; one skill at a time)
+The user is re-weighting skills for the coach Player tab only (every other tab, Reports, the portal and Points
+Added keep the plain numbers). Rules for every skill added: the Player tab shows and RANKS (Skill rankings) on the
+weighted number, and always shows the plain number next to it as "before" for the same filters (`plBefore()`);
+rankings show "before #N" too (SK entry `before: pn => ...`). Config `PL_WEIGHTS` (engine: profile
+`metrics.player_tab_weights`, passed to the page by `public()`).
+- Done: pass (Nov 30). `plPassW(ev)` = each pass counts by its grade's weight: # 20%, + 20%, ! 20% (3-pt: 2-point),
+  - 10%, / 20%, = 30%; points on the selected pass scale. Used in: overview tile "Pass Rating (3-pt, weighted)",
+  compare-to average (`refPass`, before `refPassB`), insight line, Passing card (grade mix line, by serve type
+  Rating / Before columns, by-zone boxes, note `PL_PASS_W_NOTE()`), Trends line (`trend.pass`, plain in
+  `trend.passB`), Skill rankings Passing row. Check: Owen Smith #19, Fall 2027 matches = 1.90 (before 2.00).
+- Next (asked about, not built yet): setter = efficiency off his sets mixed 30% after a 3-pt pass, 35% 2-pt, 5% 1-pt,
+  30% transition (Fall 2027 matches: #16 .441 -> .418, #20 .392 -> .392, #13 .352 -> .349).
+
 ### Coach-only virtual players (Jake Read 2.0)
 `VIRTUAL_PLAYERS` in `aggregate.py` adds `7L` = "Jake Read 2.0", a libero-only copy of #7 (Fall 2027 only):
 only R/RM/RQ/D/F/E skills (and R/D/E/X Points Added touches) are copied, he's in the LIBEROS group, and

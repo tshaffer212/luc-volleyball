@@ -6426,7 +6426,7 @@ function plAggregate(pnum, sids, setN) {
       const A = sk.A, R = sk.R, S = sk.S;
       o.trend.push({ sid, date: s.date, label: s.type === 'match' ? 'vs ' + (s.opponent || '?') : 'Practice', type: s.type,
         eff: A?.attempts ? ((A.evals['#']||0) - (A.evals['=']||0) - (A.evals['/']||0)) / A.attempts : null, aAtt: A?.attempts || 0,
-        pass: R?.attempts ? passAvgFromEvals(R.evals, R.attempts) : null, rAtt: R?.attempts || 0,
+        pass: R?.attempts ? plPassW(R.evals) : null, passB: R?.attempts ? passAvgFromEvals(R.evals, R.attempts) : null, rAtt: R?.attempts || 0,
         ace: S?.attempts ? (S.evals['#']||0) / S.attempts : null, sAtt: S?.attempts || 0 });
     }
     const fb = fbp?.[pnum]; if (fb) { o.fb[0] += fb[0]; o.fb[1] += fb[1]; }
@@ -6616,6 +6616,24 @@ function plSetRotData(num, sids, setN) {
   return n ? rot : null;
 }
 
+// -- Player tab weighted grading (coach dashboard only, Nov 30, 2026) ---------------
+// The Player tab shows and ranks each skill on these weights; every other tab keeps the plain numbers. One entry per
+// skill (more skills will be added one at a time). Next to each weighted number the tab shows "before" = the plain
+// number, for the same filters.
+//   pass: each pass counts by its grade's weight; points follow the selected pass scale (3-pt: # 3, + and ! 2, - 1,
+//   / 0.5, = 0). 3-point pass 20%, 2-point 20%, 1-point 10%, overpass 20%, error 30%.
+const PL_WEIGHTS = { pass: { '#': 0.20, '+': 0.20, '!': 0.20, '-': 0.10, '/': 0.20, '=': 0.30 } };
+function plPassW(ev) {             // weighted pass rating for an evals dict (null when no graded passes)
+  const W = PL_WEIGHTS.pass || {}; let num = 0, den = 0;
+  for (const [c, n] of Object.entries(ev || {})) { const w = W[c]; if (!w || !n) continue; num += w * n * passPtsFromEvals({ [c]: 1 }); den += w * n; }
+  return den ? num / den : null;
+}
+const PL_PASS_W_NOTE = () => { const W = PL_WEIGHTS.pass || {}, p = c => Math.round((W[c] || 0) * 100) + '%';
+  return `Pass rating = weighted: each pass counts by its grade (${rcvPassScale === '3' ? `3-point # ${p('#')}, 2-point + / ! ${p('+')}` : `# ${p('#')}, + ${p('+')}, ! ${p('!')}`}, ${rcvPassScale === '3' ? '1-point ' : ''}- ${p('-')}, overpass / ${p('/')}, error = ${p('=')}). Before = the plain average.`; };
+function plBefore(v, fmt) {        // the "before" number next to a weighted one
+  return v === null || v === undefined || !isFinite(v) ? '' : ` <span class="pl-muted" style="font-size:11px;font-weight:400;white-space:nowrap">before ${fmt(v)}</span>`;
+}
+
 // -- Small rendering helpers ---------------------------------------------------
 const _plE  = v => fmtEff3(v);          // attack efficiency, .340 style
 const _plP  = (a, n) => n ? (a / n * 100).toFixed(1) + '%' : '-';
@@ -6685,7 +6703,7 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
   const G = plGroupTotals(sids, setN);
   const ref = G[plCompare === 'pos' ? group : 'TEAM'] || null;
   const refEff = ref ? _plEffOf(ref.A) : null, refKill = ref?.A.att ? (ref.A.ev['#']||0) / ref.A.att : null;
-  const refPass = ref?.R.att ? passAvgFromEvals(ref.R.ev, ref.R.att) : null;
+  const refPass = ref?.R.att ? plPassW(ref.R.ev) : null, refPassB = ref?.R.att ? passAvgFromEvals(ref.R.ev, ref.R.att) : null;   // weighted (Player tab) + before
   const refAce = ref?.S.att ? (ref.S.ev['#']||0) / ref.S.att : null, refSErr = ref?.S.att ? (ref.S.ev['=']||0) / ref.S.att : null;
 
   // Teammates at the same position (for ranks)
@@ -6703,7 +6721,7 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
   const SE = (group === 'SETTERS' || (group === 'LIBEROS' && A.E.att >= 30)) ? plSetterEval(num, sids, setN) : null;
 
   const effA = _plEffOf(A.A), killA = A.A.att ? (A.A.ev['#']||0) / A.A.att : null;
-  const passAvg = A.R.att ? passAvgFromEvals(A.R.ev, A.R.att) : null;
+  const passAvg = A.R.att ? plPassW(A.R.ev) : null, passAvgB = A.R.att ? passAvgFromEvals(A.R.ev, A.R.att) : null;   // weighted + before
   const ace = A.S.att ? (A.S.ev['#']||0) / A.S.att : null, sErr = A.S.att ? (A.S.ev['=']||0) / A.S.att : null;
   const fbPct = A.fb[0] ? A.fb[1] / A.fb[0] : null;
   const phE = A.ph.n ? (A.ph.k - A.ph.e - A.ph.b) / A.ph.n : null, npE = A.np.n ? (A.np.k - A.np.e - A.np.b) / A.np.n : null;
@@ -6778,8 +6796,9 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
     const SK = {
       Attack: { lbl: 'Attacking', how: 'attack eff (K - E - BLK) / Att', val: pn => agg[pn].A.att ? _plEffOf(agg[pn].A) : null, fmt: v => fmtEff3(v),
         avg: L => { const a = L.reduce((t, p) => t + agg[p].A.att, 0); return a ? L.reduce((t, p) => t + ev(agg[p].A, '#') - ev(agg[p].A, '=') - ev(agg[p].A, '/'), 0) / a : null; } },
-      Pass: { lbl: 'Passing', how: `pass average (${rcvPassScale}-pt scale)`, val: pn => agg[pn].R.att ? passAvgFromEvals(agg[pn].R.ev, agg[pn].R.att) : null, fmt: v => v.toFixed(2),
-        avg: L => { const e = {}; let a = 0; L.forEach(p => { _plAddEv(e, agg[p].R.ev); a += agg[p].R.att; }); return a ? passAvgFromEvals(e, a) : null; } },
+      Pass: { lbl: 'Passing', how: `weighted pass rating (${rcvPassScale}-pt points; before = plain average)`, val: pn => agg[pn].R.att ? plPassW(agg[pn].R.ev) : null, fmt: v => v.toFixed(2),
+        before: pn => agg[pn].R.att ? passAvgFromEvals(agg[pn].R.ev, agg[pn].R.att) : null,
+        avg: L => { const e = {}; let a = 0; L.forEach(p => { _plAddEv(e, agg[p].R.ev); a += agg[p].R.att; }); return a ? plPassW(e) : null; } },
       Serve: { lbl: 'Serving', how: 'ace % minus error %', val: pn => agg[pn].S.att ? (ev(agg[pn].S, '#') - ev(agg[pn].S, '=')) / agg[pn].S.att * 100 : null, fmt: v => sgn(v, 1),
         avg: L => { const a = L.reduce((t, p) => t + agg[p].S.att, 0); return a ? L.reduce((t, p) => t + ev(agg[p].S, '#') - ev(agg[p].S, '='), 0) / a * 100 : null; } },
       Block: { lbl: 'Blocking', how: 'block points per set (stuff 1, touch 0.5)', val: pn => agg[pn].sets.size ? blk(agg[pn]) / agg[pn].sets.size : null, fmt: v => v.toFixed(2),
@@ -6793,9 +6812,9 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
     };
     const rankOf = (vals, mine) => 1 + vals.filter(v => v > mine + 1e-9).length;    // ties share a rank
     const tone = (r, n) => !r || n < 3 ? '' : r === 1 ? 'color:var(--hi);' : r === n ? 'color:var(--lo);' : '';
-    const row = (lbl, wt, r, n, mine, top, avg, fmt, none = 'no attempts') => `<tr><td><b>${lbl}</b>${wt ? ` <span class="pl-muted" style="font-size:10px">${wt}</span>` : ''}</td>`
-      + `<td class="num" style="${tone(r, n)}font-weight:700">${r ? `#${r} <span class="pl-muted" style="font-weight:400">of ${n}</span>` : `<span class="pl-muted" style="font-weight:400">${none}</span>`}</td>`
-      + `<td class="num" style="font-weight:700">${mine !== null && mine !== undefined ? fmt(mine) : '-'}</td><td class="num">${top !== null && top !== undefined ? fmt(top) : '-'}</td><td class="num">${avg !== null && avg !== undefined ? fmt(avg) : '-'}</td></tr>`;
+    const row = (lbl, wt, r, n, mine, top, avg, fmt, none = 'no attempts', bef = null) => `<tr><td><b>${lbl}</b>${wt ? ` <span class="pl-muted" style="font-size:10px">${wt}</span>` : ''}</td>`
+      + `<td class="num" style="${tone(r, n)}font-weight:700">${r ? `#${r} <span class="pl-muted" style="font-weight:400">of ${n}</span>` : `<span class="pl-muted" style="font-weight:400">${none}</span>`}${bef && bef.r ? ` <span class="pl-muted" style="font-size:11px;font-weight:400;white-space:nowrap">before #${bef.r}</span>` : ''}</td>`
+      + `<td class="num" style="font-weight:700">${mine !== null && mine !== undefined ? fmt(mine) : '-'}${bef ? plBefore(bef.v, fmt) : ''}</td><td class="num">${top !== null && top !== undefined ? fmt(top) : '-'}</td><td class="num">${avg !== null && avg !== undefined ? fmt(avg) : '-'}</td></tr>`;
     const rows = [];
     // Overall = the Points Added rank in the header (same players, same order)
     const paArr = Object.entries(PA).filter(([, o]) => o.touches >= 10).sort((a, b) => b[1].total - a[1].total);
@@ -6812,12 +6831,14 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
       const has = mine !== null && mine !== undefined && isFinite(mine);
       const top = vals.length ? Math.max(...vals.map(o => o.v)) : null;
       const avg = k.avg(real.filter(pn => vals.some(o => o.pn === pn)));
-      rows.push(row(k.lbl, Math.round(W[c] * 100) + '%', has ? rankOf(vals.map(o => o.v), mine) : null, vals.length, has ? mine : null, top, avg, k.fmt));
+      let bef = null;                                // weighted skills: his plain number and rank too
+      if (k.before && has) { const bm = k.before(num), bv = pool.map(pn => k.before(pn)).filter(v => v !== null && v !== undefined && isFinite(v)); bef = { v: bm, r: rankOf(bv, bm) }; }
+      rows.push(row(k.lbl, Math.round(W[c] * 100) + '%', has ? rankOf(vals.map(o => o.v), mine) : null, vals.length, has ? mine : null, top, avg, k.fmt, undefined, bef));
       used.push(`${k.lbl} = ${k.how}`);
     }
     return `<div class="card pl-card" id="pl-sec-rank"><h3 class="pl-h">Skill rankings <span class="pl-muted">vs the ${plural}, sessions in view</span></h3>
       <table class="pl-tbl"><tr><th>Skill <span class="pl-muted" style="text-transform:none">(share of his score)</span></th><th class="num">Rank</th><th class="num">His</th><th class="num">#1</th><th class="num">${short} avg</th></tr>${rows.join('')}</table>
-      <div class="pl-muted" style="font-size:11px;margin-top:6px">Ranked against the ${plural} with attempts in the sessions in view; ties share a rank. #1 and the average are numbers only (no names). ${used.join('; ')}. Overall = Points Added (weighted for ${plural}, 10+ touches).</div></div>`;
+      <div class="pl-muted" style="font-size:11px;margin-top:6px">Ranked against the ${plural} with attempts in the sessions in view; ties share a rank. #1 and the average are numbers only (no names). ${used.join('; ')}. Overall = Points Added (weighted for ${plural}, 10+ touches). Weighted skills are ranked on the weighted number; "before" = his plain number and rank.</div></div>`;
   })();
 
   // -- Overview tiles (by position) --
@@ -6826,7 +6847,7 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
     eoe:   myHE && myHE.n >= 10 ? _plTile('Eff over expected', _plD(myHE.eoe), `expected ${_plE(myHE.exp)}${heRank ? ', ' + heRank : ''}`, myHE.eoe >= 0 ? 'var(--green)' : 'var(--red)') : null,
     kill:  A.A.att ? _plTile('Kill %', _plP(A.A.ev['#']||0, A.A.att), _plCmp(killA, refKill)) : null,
     quick: quick.att >= 5 ? _plTile('Quick Eff', _plE(_plEffOf(quick)), `${quick.att} quick attempts`) : null,
-    pass:  A.R.att ? _plTile(`Pass Avg (${rcvPassScale}-pt)`, passAvg.toFixed(2), _plCmp(passAvg, refPass, true, x => x.toFixed(2))) : null,
+    pass:  A.R.att ? _plTile(`Pass Rating (${rcvPassScale}-pt, weighted)`, passAvg.toFixed(2), `before ${passAvgB.toFixed(2)}; ` + _plCmp(passAvg, refPass, true, x => x.toFixed(2))) : null,
     perf:  A.R.att ? _plTile('Perfect pass %', _plP(A.R.ev['#']||0, A.R.att), `${A.R.att} passes`) : null,
     fbso:  A.fb[0] >= 5 ? _plTile('FBSO on his passes', (fbPct * 100).toFixed(1) + '%', `${A.fb[0]} rcv rallies${A.so[0] ? `, SO ${(A.so[1] / A.so[0] * 100).toFixed(0)}%` : ''}`) : null,
     serve: A.S.att ? _plTile('Ace / Error', `${(ace * 100).toFixed(1)}<span class="pl-muted"> / </span>${(sErr * 100).toFixed(1)}%`, refAce !== null ? `${plCompare === 'pos' ? 'pos' : 'team'} avg ${(refAce * 100).toFixed(1)} / ${(refSErr * 100).toFixed(1)}%` : '') : null,
@@ -6860,7 +6881,7 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
   const combosArr = Object.entries(A.A.combos).filter(([, c]) => c.att >= 8).map(([cc, c]) => ({ cc, n: c.att, eff: _plEffOf(c) })).sort((a, b) => b.eff - a.eff);
   const avgLbl = plCompare === 'pos' ? (PL_POSS[group] || 'position') : 'team';
   if (A.R.att >= 20 && refPass !== null)
-    ins.push({ cls: passAvg >= refPass ? 'good' : 'bad', t: `Passing <b>${passAvg.toFixed(2)}</b> avg on ${A.R.att} passes - ${passAvg >= refPass ? 'above' : 'below'} the ${avgLbl} average (${refPass.toFixed(2)}); ${_plP(A.R.ev['#']||0, A.R.att)} perfect.` });
+    ins.push({ cls: passAvg >= refPass ? 'good' : 'bad', t: `Passing <b>${passAvg.toFixed(2)}</b> weighted (before ${passAvgB.toFixed(2)}) on ${A.R.att} passes - ${passAvg >= refPass ? 'above' : 'below'} the ${avgLbl} average (${refPass.toFixed(2)}, before ${refPassB.toFixed(2)}); ${_plP(A.R.ev['#']||0, A.R.att)} perfect.` });
   if (A.ph.n >= 8 && npE !== null && Math.abs(phE - npE) >= 0.15)
     ins.push({ cls: phE < npE ? 'bad' : 'good', t: `Attacks <b>${_plE(phE)}</b> right after his own pass (${A.ph.n} att) vs <b>${_plE(npE)}</b> when someone else passes (${A.np.n}).` });
   if (myHE && myHE.n >= 40 && Math.abs(myHE.eoe) >= 0.04)
@@ -6982,14 +7003,14 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
     const grades = [['Perfect #','#','#3fae6a'],['Good +','+','#9ccc65'],['Medium !','!','#FEBC18'],['Poor -','-','#e05a4f'],['Overpass /','/','#888'],['Error =','=','#b50000']].filter(([, e]) => r[e]);
     const bar = grades.map(([l, e, c]) => `<div style="width:${r[e] / n * 100}%;background:${c}" title="${l}: ${r[e]}"></div>`).join('');
     const hiP = rcvPassScale === '4' ? 3 : 2.2, loP = rcvPassScale === '4' ? 2 : 1.5;
-    const zone = z => { const x = A.zones[z]; if (!x?.att) return `<span class="pl-muted">Z${z}</span>`; const av = passAvgFromEvals(x.ev, x.att);
-      return `<b style="color:${_plClr(av, hiP, loP)}">${av.toFixed(2)}</b><div class="pl-muted" style="font-size:11px">Z${z}, ${x.att}</div>`; };
+    const zone = z => { const x = A.zones[z]; if (!x?.att) return `<span class="pl-muted">Z${z}</span>`; const av = plPassW(x.ev), avB = passAvgFromEvals(x.ev, x.att);
+      return `<b style="color:${_plClr(av, hiP, loP)}">${av === null ? '-' : av.toFixed(2)}</b><div class="pl-muted" style="font-size:11px">before ${avB.toFixed(2)}</div><div class="pl-muted" style="font-size:11px">Z${z}, ${x.att}</div>`; };
     passing = `<div class="card pl-card" id="pl-sec-passing"><h3 class="pl-h">Passing</h3><div class="pl-g3">
-      <div><div class="pl-muted" style="font-size:11px">Grade mix (${n} passes), avg <b style="color:var(--text)">${passAvg.toFixed(2)}</b></div><div class="pl-bar" style="margin:6px 0">${bar}</div>
+      <div><div class="pl-muted" style="font-size:11px">Grade mix (${n} passes), rating <b style="color:var(--text)">${passAvg.toFixed(2)}</b>${plBefore(passAvgB, x => x.toFixed(2))}</div><div class="pl-bar" style="margin:6px 0">${bar}</div>
         <table class="pl-tbl">${grades.map(([l, e]) => `<tr><td>${l}</td><td class="num">${r[e]}</td><td class="num">${_plP(r[e], n)}</td></tr>`).join('')}</table></div>
-      <div><div class="pl-muted" style="font-size:11px">By serve type</div><table class="pl-tbl" style="margin-top:6px"><tr><th>Serve</th><th class="num">Att</th><th class="num">Avg</th></tr>
-        <tr><td>Float</td><td class="num">${A.RM.att || '-'}</td><td class="num">${A.RM.att ? passAvgFromEvals(A.RM.ev, A.RM.att).toFixed(2) : '-'}</td></tr>
-        <tr><td>Topspin</td><td class="num">${A.RQ.att || '-'}</td><td class="num">${A.RQ.att ? passAvgFromEvals(A.RQ.ev, A.RQ.att).toFixed(2) : '-'}</td></tr></table>
+      <div><div class="pl-muted" style="font-size:11px">By serve type</div><table class="pl-tbl" style="margin-top:6px"><tr><th>Serve</th><th class="num">Att</th><th class="num">Rating</th><th class="num">Before</th></tr>
+        <tr><td>Float</td><td class="num">${A.RM.att || '-'}</td><td class="num">${A.RM.att ? plPassW(A.RM.ev).toFixed(2) : '-'}</td><td class="num pl-muted">${A.RM.att ? passAvgFromEvals(A.RM.ev, A.RM.att).toFixed(2) : '-'}</td></tr>
+        <tr><td>Topspin</td><td class="num">${A.RQ.att || '-'}</td><td class="num">${A.RQ.att ? plPassW(A.RQ.ev).toFixed(2) : '-'}</td><td class="num pl-muted">${A.RQ.att ? passAvgFromEvals(A.RQ.ev, A.RQ.att).toFixed(2) : '-'}</td></tr></table>
         <div class="pl-muted" style="font-size:11px;margin-top:10px">After his pass</div><table class="pl-tbl">
         <tr><td>FBSO %</td><td class="num">${fbPct === null ? '-' : (fbPct * 100).toFixed(1) + '%'}</td></tr>
         <tr><td>Sideout %</td><td class="num">${A.so[0] ? (A.so[1] / A.so[0] * 100).toFixed(1) + '%' : '<span class="pl-muted">matches only</span>'}</td></tr>
@@ -6997,7 +7018,7 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
       <div><div class="pl-muted" style="font-size:11px">By zone (net at top)</div><div class="pl-court">
         <div class="pl-zone"><span class="pl-muted">Z4</span></div><div class="pl-zone"><span class="pl-muted">Z3</span></div><div class="pl-zone"><span class="pl-muted">Z2</span></div>
         <div class="pl-zone">${zone('5')}</div><div class="pl-zone">${zone('6')}</div><div class="pl-zone">${zone('1')}</div></div></div>
-    </div></div>`;
+    </div><div class="pl-muted" style="font-size:11px;margin-top:8px">${PL_PASS_W_NOTE()}</div></div>`;
   }
 
   // -- Serving / Block & Defense --
@@ -7017,7 +7038,7 @@ function renderPlayerDetail(num, detailSeason, nameHint) {
   const tr = A.trend;
   const trends = `<div class="card pl-card" id="pl-sec-trends"><h3 class="pl-h">Trends <span class="pl-muted">- session by session (hover a dot)</span></h3><div class="pl-g3">
       <div><div class="pl-muted" style="font-size:11px">Attack Eff</div>${_plSpark(tr.map(x => ({ ...x, v: x.aAtt >= 3 ? x.eff : null })), v => fmtEff3(v), '#a87d00')}</div>
-      <div><div class="pl-muted" style="font-size:11px">Pass Avg</div>${_plSpark(tr.map(x => ({ ...x, v: x.rAtt >= 3 ? x.pass : null })), v => v.toFixed(2), '#4caf50')}</div>
+      <div><div class="pl-muted" style="font-size:11px">Pass Rating (weighted)</div>${_plSpark(tr.map(x => ({ ...x, v: x.rAtt >= 3 ? x.pass : null })), v => v.toFixed(2), '#4caf50')}</div>
       <div><div class="pl-muted" style="font-size:11px">Ace %</div>${_plSpark(tr.map(x => ({ ...x, v: x.sAtt >= 3 ? x.ace : null })), v => (v * 100).toFixed(0) + '%', '#3b8fd9')}</div>
     </div><div class="pl-muted" style="font-size:11px;margin-top:6px">Sessions with fewer than 3 attempts in a skill are skipped for that line.</div></div>`;
 
