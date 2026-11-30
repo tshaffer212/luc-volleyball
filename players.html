@@ -843,16 +843,16 @@ function exportPortalPDF(all) {
   @media screen{ body{background:#8a8780;padding:12px 0} .sheet{margin:0 auto 14px;box-shadow:0 2px 12px rgba(0,0,0,.3)} }
   /* masthead: thin maroon line, serif name, ink rule */
   .hdr{border-top:4px solid var(--accent);padding:8px 14px 7px;display:flex;justify-content:space-between;align-items:flex-end;flex:none;border-bottom:1.5px solid var(--ink);margin:0 0 0}
-  .t1{font-family:var(--serif);font-size:19px;font-weight:700;letter-spacing:-.3px;line-height:1.1;color:var(--ink)}
-  .t0{font-size:7.5px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--accent);margin-bottom:2px}
-  .t2{font-size:9.5px;color:var(--ink2);font-weight:600;margin-top:2px}
-  .dt{font-size:8px;color:var(--muted);text-align:right}
-  .flt{padding:4px 14px 5px;border-bottom:1px solid var(--rule2);font-size:8px;color:var(--muted);display:flex;flex-wrap:wrap;gap:2px 14px;flex:none}
+  .t1{font-family:var(--serif);font-size:21px;font-weight:700;letter-spacing:-.3px;line-height:1.1;color:var(--ink)}
+  .t0{font-size:9px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--accent);margin-bottom:2px}
+  .t2{font-size:11px;color:var(--ink2);font-weight:600;margin-top:2px}
+  .dt{font-size:9.5px;color:var(--muted);text-align:right}
+  .flt{padding:4px 14px 5px;border-bottom:1px solid var(--rule2);font-size:9.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:2px 14px;flex:none}
   .flt b{color:var(--ink2);font-weight:600}
   /* stat line */
   .kpis{display:flex;padding:8px 14px 2px;flex:none}
   .kpis .kpi{flex:1 1 0;padding:0 10px;border-left:1px solid var(--rule)} .kpis .kpi:first-child{border-left:none;padding-left:0}
-  .kpis .v{font-family:var(--serif);font-size:20px;font-weight:700;letter-spacing:-.4px;line-height:1} .kpis .l{font-size:7.5px;color:var(--ink2);margin-top:3px;font-weight:500} .kpis .m{font-size:7px;color:var(--muted)}
+  .kpis .v{font-family:var(--serif);font-size:22px;font-weight:700;letter-spacing:-.4px;line-height:1} .kpis .l{font-size:9px;color:var(--ink2);margin-top:3px;font-weight:500} .kpis .m{font-size:8.5px;color:var(--muted)}
   .body{flex:1;min-height:0;overflow:hidden;padding:10px 14px 0}
   .src{width:max-content}
   .fit{display:flex;align-items:flex-start;gap:14px;width:max-content;transform-origin:top left}
@@ -861,30 +861,30 @@ function exportPortalPDF(all) {
   .fit.stretch table{width:100%}
   /* report pieces, editorial */
   .card{background:#fff;border:none;padding:0 0 10px;margin:0}
-  h3{font-size:8.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--ink);border-bottom:1px solid var(--ink);padding-bottom:3px;margin:0 0 3px;display:flex;align-items:center;gap:6px}
+  h3{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--ink);border-bottom:1px solid var(--ink);padding-bottom:3px;margin:0 0 3px;display:flex;align-items:center;gap:6px}
   h3 .m{text-transform:none;letter-spacing:0;font-weight:400}
-  .m{color:var(--muted);font-size:8.5px} .g{color:inherit} .r{color:inherit} .gold{color:inherit} .acc{color:var(--accent)} .hi{color:var(--green)} .lo{color:var(--red)} .n{text-align:right;font-variant-numeric:tabular-nums}
+  .m{color:var(--muted);font-size:10px} .g{color:inherit} .r{color:inherit} .gold{color:inherit} .acc{color:var(--accent)} .hi{color:var(--green)} .lo{color:var(--red)} .n{text-align:right;font-variant-numeric:tabular-nums}
   .tw{overflow:visible}
-  table{width:100%;border-collapse:collapse;font-size:9.5px}
-  th{font-size:7.5px;font-weight:600;color:var(--muted);text-align:left;padding:3px 6px;border-bottom:1px solid var(--rule);background:var(--tint);white-space:nowrap;vertical-align:bottom}
+  table{width:100%;border-collapse:collapse;font-size:11.5px}
+  th{font-size:9px;font-weight:600;color:var(--muted);text-align:left;padding:3px 6px;border-bottom:1px solid var(--rule);background:var(--tint);white-space:nowrap;vertical-align:bottom}
   th.n{text-align:right} th.c{text-align:center}
   td{padding:3px 6px;border-bottom:1px solid var(--rule2);white-space:nowrap}
   td b{font-weight:600}
   .fit th,.fit td{padding-top:var(--py,3px)!important;padding-bottom:var(--py,3px)!important}
   tr.tot td{border-top:1.2px solid var(--ink);border-bottom:none;font-weight:700;color:var(--ink);background:none}
   tr.dim td{color:var(--dim);font-style:italic}
-  .brow{display:grid;grid-template-columns:150px 220px 60px 64px;gap:8px;align-items:center;padding:3px 0;border-bottom:1px solid var(--rule2)}
+  .brow{display:grid;grid-template-columns:170px 220px 66px 72px;gap:8px;align-items:center;padding:3px 0;border-bottom:1px solid var(--rule2)}
   .btrack{height:5px;background:var(--rule2);overflow:hidden} .bfill{height:100%;background:var(--accent)} .bv{font-weight:600;text-align:right}
   .rots{display:grid;grid-template-columns:repeat(3,120px);border-top:1px solid var(--rule);border-left:1px solid var(--rule);margin-top:5px}
-  .rot{border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:5px;text-align:center;background:#fff} .rl{font-size:7.5px;font-weight:700;letter-spacing:.8px;color:var(--muted)} .rv{font-family:var(--serif);font-size:16px;font-weight:700}
-  .setkey{display:grid;grid-template-columns:repeat(2,300px)!important;gap:2px 18px;margin-top:4px}
-  .setkey div{font-size:9px;line-height:1.4;padding:2px 0;border-bottom:1px solid var(--rule2)}
+  .rot{border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:5px;text-align:center;background:#fff} .rl{font-size:9px;font-weight:700;letter-spacing:.8px;color:var(--muted)} .rv{font-family:var(--serif);font-size:18px;font-weight:700}
+  .setkey{display:grid;grid-template-columns:repeat(2,330px)!important;gap:2px 18px;margin-top:4px}
+  .setkey div{font-size:10.5px;line-height:1.4;padding:2px 0;border-bottom:1px solid var(--rule2)}
   .mix{display:flex;height:5px;width:160px;overflow:hidden;background:var(--rule2)}
-  .big{font-family:var(--serif);font-size:20px;font-weight:700;letter-spacing:-.3px;line-height:1.05}
+  .big{font-family:var(--serif);font-size:22px;font-weight:700;letter-spacing:-.3px;line-height:1.05}
   .bigs{display:flex;gap:18px;flex-wrap:wrap;margin:5px 0 7px}
-  .note{margin-top:5px;font-size:9.5px;color:var(--ink2)} .foot-note{margin-top:4px;font-size:8.5px;color:var(--muted)}
+  .note{margin-top:5px;font-size:11px;color:var(--ink2)} .foot-note{margin-top:4px;font-size:10px;color:var(--muted)}
   .empty{color:var(--muted);padding:6px 0;font-family:var(--serif);font-style:italic}
-  .sechd{font-family:var(--serif);font-size:14px;font-weight:700;color:var(--accent);padding:0 0 3px;margin:0 0 6px;border-bottom:2px solid var(--accent);letter-spacing:-.2px}
+  .sechd{font-family:var(--serif);font-size:16px;font-weight:700;color:var(--accent);padding:0 0 3px;margin:0 0 6px;border-bottom:2px solid var(--accent);letter-spacing:-.2px}
   #srcs{position:absolute;left:-99999px;top:0;width:3000px}
   #srcs .srcsec{width:max-content}
   .help,.qb,button,select,input,.tg,.phase{display:none!important}
@@ -901,7 +901,9 @@ window.onload = function () {
   Promise.race([fontsReady, timeout]).then(layout);
 };
 function layout() {
-  var GAP = 14, MIN_MERGE = 0.85;   // reports share a page only if the text can stay >= 85% size
+  var GAP = 14;
+  var MIN_S = 0.9, MAX_S = 1.3;    // printed text never below 90% of its (now larger) base size: a long report goes onto more pages;
+                                   // small reports are not blown up past 130%
   function blocksOf(root) {        // whole tables / cards; a heading always sticks to what follows it
     var out = [], pend = null;
     (function walk(el) {
@@ -956,33 +958,61 @@ function layout() {
   function bestFit(sizes, aW, aH) {
     var best = null;
     for (var n = 1; n <= Math.min(3, sizes.length); n++) {
-      var pl = plan(sizes, n), s = Math.min(2.2, aW / pl.W, aH / pl.H) * 0.98;
+      var pl = plan(sizes, n), s = Math.min(MAX_S, aW / pl.W, aH / pl.H) * 0.98;
       if (!best || s > best.s + 0.02) best = { s: s, pl: pl, fill: pl.H * s / aH };
     }
     return best;
   }
-  // Space available for report content on the first page (has KPI tiles) and the others
-  var avail = [true, false].map(function (first) {
-    var t = makeSheet(['x'], first, ''); var r = { w: t.body.clientWidth - 30, h: t.body.clientHeight - 14 }; t.sheet.remove(); return r;
-  });
-  // Put consecutive reports on one page while everything still prints at >= 85% text size
+  // Space for report content: first page (has the KPI tiles) / other pages, upright / sideways
+  var avail = {};
+  [true, false].forEach(function (first) { [false, true].forEach(function (land) {
+    var t = makeSheet(['x'], first, '');
+    if (land) { t.page.style.width = '960px'; t.page.style.height = '720px'; }
+    avail[(first ? 'f' : 'o') + (land ? 'L' : 'P')] = { w: t.body.clientWidth - 30, h: t.body.clientHeight - 14 };
+    t.sheet.remove();
+  }); });
+  function fitS(sizes, first, land) { var A = avail[(first ? 'f' : 'o') + (land ? 'L' : 'P')]; return bestFit(sizes, A.w, A.h).s; }
+  // 1. Consecutive reports share a page while everything still prints at 95%+ size (upright)
   var groups = [], cur = [0];
   for (var i = 1; i < secs.length; i++) {
     var trial = cur.concat([i]), sz = [];
     trial.forEach(function (k) { sz = sz.concat(secs[k].hdS); });
-    var A = avail[groups.length === 0 ? 0 : 1];
-    if (bestFit(sz, A.w, A.h).s >= MIN_MERGE) cur = trial; else { groups.push(cur); cur = [i]; }
+    if (fitS(sz, groups.length === 0, false) >= 0.95) cur = trial; else { groups.push(cur); cur = [i]; }
   }
   groups.push(cur);
-
-  groups.forEach(function (g, gi) {
-    var shared = g.length > 1, blocks = [], sizes = [];
-    g.forEach(function (k) { blocks = blocks.concat(shared ? secs[k].hd : secs[k].raw); sizes = sizes.concat(shared ? secs[k].hdS : secs[k].rawS); });
-    var t = makeSheet(g.map(function (k) { return secs[k].title; }), gi === 0, groups.length > 1 ? 'Page ' + (gi + 1) + ' of ' + groups.length : '');
+  // 2. Pages: a shared group is one page; a report on its own runs onto as many pages as it needs at readable size
+  var pages = [];
+  groups.forEach(function (g) {
+    if (g.length > 1) {
+      var bl = [], sz = [];
+      g.forEach(function (k) { bl = bl.concat(secs[k].hd); sz = sz.concat(secs[k].hdS); });
+      pages.push({ titles: g.map(function (k) { return secs[k].title; }), blocks: bl, sizes: sz, shared: true });
+      return;
+    }
+    var s = secs[g[0]], rest = s.raw.map(function (b, i) { return i; }), part = 0;
+    if (!rest.length) { pages.push({ titles: [s.title], blocks: [], sizes: [], shared: false }); return; }
+    while (rest.length) {
+      var first = pages.length === 0, k = rest.length;
+      var fits = function (n) { var z = rest.slice(0, n).map(function (i) { return s.rawS[i]; }); return Math.max(fitS(z, first, false), fitS(z, first, true)) >= MIN_S; };
+      while (k > 1 && !fits(k)) k--;
+      if (k < rest.length && rest.length - k <= 2) {   // don't leave 1-2 small blocks alone on a page: keep them if all prints at 85%+
+        var zAll = rest.map(function (i) { return s.rawS[i]; });
+        if (Math.max(fitS(zAll, first, false), fitS(zAll, first, true)) >= 0.85) k = rest.length;
+      }
+      var take = rest.slice(0, k); rest = rest.slice(k);
+      pages.push({ titles: [s.title + (part ? ' (cont.)' : '')], blocks: take.map(function (i) { return s.raw[i]; }), sizes: take.map(function (i) { return s.rawS[i]; }), shared: false });
+      part++;
+    }
+  });
+  // 3. Draw each page
+  pages.forEach(function (pg, gi) {
+    var shared = pg.shared, blocks = pg.blocks, sizes = pg.sizes;
+    var t = makeSheet(pg.titles, gi === 0, pages.length > 1 ? 'Page ' + (gi + 1) + ' of ' + pages.length : '');
     var page = t.page, body = t.body;
+    if (!blocks.length) return;
     function fitFor(W, H) { page.style.width = W + 'px'; page.style.height = H + 'px'; return bestFit(sizes, body.clientWidth - 30, body.clientHeight - 14); }
     var bP = fitFor(720, 960), bL = shared ? null : fitFor(960, 720);
-    var useL = !!bL && bP.s < 0.9 && bP.fill < 0.75 && bL.s > bP.s * 1.15;   // sideways only for a single very wide report
+    var useL = !!bL && bP.s < MIN_S && bL.s > bP.s * 1.1;   // sideways only when upright would shrink the text
     var best = useL ? bL : bP;
     if (useL) { t.sheet.classList.add('rot'); page.style.width = '960px'; page.style.height = '720px'; }
     else { page.style.width = '720px'; page.style.height = '960px'; }

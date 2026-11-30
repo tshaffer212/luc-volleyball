@@ -425,6 +425,12 @@ rotation on balls they set (`match_rot_stats.setter_rot` from `aggregate.py`) in
   to `portal_extra.json` (`setter_atk_q`, git-ignored, NOT in dashboard_data so dashboard.html stays small);
   build_player_portal.py uses it instead of the bucket-less `setter_attacks` for practices. The coach
   dashboard's Reports setter breakdown still uses match data only (match_rot_stats).
+- Portal PDF printouts (`exportPortalPDF`, Nov 30, 2026: "more readable"): bigger base text (tables 11.5px, headers
+  9px, titles / KPIs up too) and no squeezing: a report prints at 90%+ of that size (`MIN_S`) and continues on the
+  next page(s) as "Report (cont.)" when it doesn't fit; small reports are capped at 130% (`MAX_S`, was 220%);
+  reports share a page only at 95%+; a report's last 1-2 small blocks stay with it if everything fits at 85%+;
+  a page turns sideways when upright would shrink the text. Coach dashboard Player tab report PDF NOT changed
+  (user: only the players' site).
 - Opponent scouting in the portal ("My stats | Opponent scouting" switch): the coach dashboard's whole scouting
   section (Team report, Player scouting, Setter locations, Red zone, PDFs) runs in an iframe.
   `build_player_portal.py` writes `player_data/scouting.json` (scouting-only copy of dashboard_data via
