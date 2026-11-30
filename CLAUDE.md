@@ -430,7 +430,11 @@ rotation on balls they set (`match_rot_stats.setter_rot` from `aggregate.py`) in
   next page(s) as "Report (cont.)" when it doesn't fit; small reports are capped at 130% (`MAX_S`, was 220%);
   reports share a page only at 95%+; a report's last 1-2 small blocks stay with it if everything fits at 85%+;
   a page turns sideways when upright would shrink the text. Coach dashboard Player tab report PDF NOT changed
-  (user: only the players' site).
+  (user: only the players' site). Advanced always prints on ONE page (`ONE_PAGE`); `.note` / `.foot-note` wrap at
+  600px in the printout (a long explanation line used to stretch the Points Added card so wide that Advanced went
+  sideways and split). Checked on 8 players (OH, L, S, OPP, MB): Advanced = one upright page each.
+  Test without passwords: a copy of build_player_portal.py with encrypt() = identity writing to /tmp, then the
+  portal script in node with a stub DOM capturing the window.open() document (see the Nov 30 session).
 - Opponent scouting in the portal ("My stats | Opponent scouting" switch): the coach dashboard's whole scouting
   section (Team report, Player scouting, Setter locations, Red zone, PDFs) runs in an iframe.
   `build_player_portal.py` writes `player_data/scouting.json` (scouting-only copy of dashboard_data via
