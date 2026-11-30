@@ -7397,7 +7397,9 @@ function _wcsHtml(dateStr) {
   const AW = PL_WEIGHTS.atk || {}, AG = ordered(AW);
   const ASIT = [['3', '3-pt pass (#)'], ['2', '2-pt pass (+ or !)'], ['1', '1-pt pass (-)'], ['BIC', 'BIC (XP, VP)'], ['DB', 'D-ball (X8, V8)'], ['T', 'Transition']];
   const atkRows = ASIT.filter(([b]) => AG.some(g => AW[g][b])).map(([b, l]) => `<tr><td>${l}</td>${AG.map(g => `<td class="num ${AW[g][b] ? 'big' : 'low'}">${pct(AW[g][b])}</td>`).join('')}</tr>`).join('');
-  const plainAtk = groups.filter(g => !AW[g]).map(g => PL_GROUP_PLURAL[g] || g.toLowerCase());
+  const plural = g => PL_GROUP_PLURAL[g] || g.toLowerCase(), cap = t => t.replace(/^./, c => c.toUpperCase());
+  const plainAtk = groups.filter(g => !AW[g] && (PW[g].Attack || 0) >= 0.05).map(plural);       // ranked on plain eff
+  const plainSet = groups.filter(g => g !== 'SETTERS' && (PW[g].Set || 0) >= 0.05).map(plural);
   // 2b. Setting (setters)
   const SW = PL_WEIGHTS.set || {};
   const setRows = [['3', 'After a 3-pt pass (#)'], ['2', 'After a 2-pt pass (+ or !)'], ['1', 'After a 1-pt pass (-)'], ['T', 'Transition']]
@@ -7415,109 +7417,109 @@ function _wcsHtml(dateStr) {
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root { --maroon:#7a0026; --text:#1c1b19; --muted:#6b6760; --dim:#9a958c; --border:#d9d5cc; --rule:#ebe7df; --tint:#f4f2ed;
+  :root { --maroon:#7a0026; --text:#1c1b19; --muted:#5f5b55; --dim:#9a958c; --border:#d9d5cc; --rule:#ebe7df; --tint:#f4f2ed;
           --serif:"Source Serif 4","Iowan Old Style",Charter,Georgia,serif; --sans:"IBM Plex Sans",-apple-system,"Helvetica Neue",Arial,sans-serif; }
   *{margin:0;padding:0;box-sizing:border-box}
-  body{font-family:var(--sans);font-size:10.5px;color:var(--text);font-variant-numeric:tabular-nums;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body{font-family:var(--sans);font-size:11px;color:var(--text);font-variant-numeric:tabular-nums;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   @page{size:letter portrait;margin:.35in}
-  .pg{width:730px;margin:0 auto;background:#fff}
+  .pg{width:740px;margin:0 auto;background:#fff}
   @media screen{ body{background:#8a8780;padding:14px 0} .pg{box-shadow:0 2px 12px rgba(0,0,0,.35);padding:22px 24px} }
   .bar{display:flex;justify-content:space-between;align-items:flex-end;padding:0 0 5px;border-bottom:2px solid var(--text)}
-  .bar b{font-size:9.5px;letter-spacing:1.3px;text-transform:uppercase;color:var(--maroon);font-weight:700}
-  .bar span{font-size:9px;color:var(--muted)}
-  h1{font-family:var(--serif);font-size:25px;font-weight:700;letter-spacing:-.4px;line-height:1.1;margin:11px 0 3px}
-  .lede{font-size:11px;color:var(--muted);line-height:1.4;margin-bottom:12px}
-  h2{font-family:var(--serif);font-size:15px;font-weight:700;margin:0 0 5px;padding-bottom:3px;border-bottom:1px solid var(--text)}
-  h3{font-family:var(--serif);font-size:13px;font-weight:700;margin:0 0 4px}
-  h3 span, h2 span{font-family:var(--sans);font-size:9.5px;font-weight:500;color:var(--muted)}
+  .bar b{font-size:10px;letter-spacing:1.3px;text-transform:uppercase;color:var(--maroon);font-weight:700}
+  .bar span{font-size:9.5px;color:var(--muted)}
+  h1{font-family:var(--serif);font-size:25px;font-weight:700;letter-spacing:-.4px;line-height:1.1;margin:9px 0 2px}
+  .lede{font-size:11px;color:var(--muted);line-height:1.35;margin-bottom:10px}
+  h2{font-family:var(--serif);font-size:15.5px;font-weight:700;margin:0 0 4px;padding-bottom:2px;border-bottom:1px solid var(--text)}
+  h3{font-family:var(--serif);font-size:13.5px;font-weight:700;margin:0 0 3px}
+  h3 span, h2 span{font-family:var(--sans);font-size:10px;font-weight:500;color:var(--muted)}
   table{width:100%;border-collapse:collapse}
-  th{font-size:9px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:600;text-align:left;padding:3px 6px;border-bottom:1px solid var(--border);vertical-align:bottom}
-  th .sub{text-transform:none;letter-spacing:0;font-weight:400;font-size:8px;color:var(--dim)}
-  td{padding:3px 6px;border-bottom:1px solid var(--rule);vertical-align:middle}
-  td .sub, span.sub{font-size:9px;color:var(--muted);font-weight:400}
+  th{font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:600;text-align:left;padding:2px 6px;border-bottom:1px solid var(--border);vertical-align:bottom}
+  th .sub{text-transform:none;letter-spacing:0;font-weight:400;font-size:8.5px;color:var(--dim)}
+  td{padding:2px 6px;border-bottom:1px solid var(--rule);vertical-align:middle}
+  span.sub{font-size:9.5px;color:var(--muted);font-weight:400}
   .num{text-align:right}
   td.big{font-weight:700}
   td.top{color:var(--maroon)}
   td.low{color:var(--dim)}
   tr.tot td{border-top:1px solid var(--text);border-bottom:none;font-weight:600;color:var(--muted)}
-  .sec{margin-bottom:13px}
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:13px 22px}
-  .card{break-inside:avoid}
-  .note{font-size:9.5px;color:var(--muted);line-height:1.4;margin-top:4px}
+  .sec{margin-bottom:11px}
+  .cols{display:flex;gap:22px;align-items:flex-start}
+  .col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:11px}
+  .note{font-size:10px;color:var(--muted);line-height:1.38;margin-top:3px}
   .note b{color:var(--text);font-weight:600}
-  .formula{font-family:var(--serif);font-size:12px;background:var(--tint);border-left:3px solid var(--maroon);padding:5px 8px;margin:2px 0 5px;line-height:1.35}
-  .plain td:first-child{width:92px;font-weight:700}
-  .foot{border-top:2px solid var(--text);margin-top:12px;padding-top:6px;font-size:9.5px;color:var(--muted);line-height:1.45}
+  .formula{font-family:var(--serif);font-size:12.5px;background:var(--tint);border-left:3px solid var(--maroon);padding:4px 8px;margin:1px 0 4px;line-height:1.3}
+  .plain td{vertical-align:top;line-height:1.35}
+  .plain td:first-child{width:84px;font-weight:700}
+  .foot{border-top:2px solid var(--text);margin-top:2px;padding-top:5px;font-size:10px;color:var(--muted);line-height:1.4}
   .foot b{color:var(--text)}
-</style></head><body><div class="pg">
+</style></head><body><div class="pg"><div id="wcs">
   <div class="bar"><b>${esc(prog)}, coaches cheat sheet</b><span>Generated ${esc(dateStr)}</span></div>
   <h1>Skill rankings: how each skill is weighted</h1>
   <div class="lede">What the Player tab's Skill rankings count at each position, so you can explain a player's rank to him.
-    The weights below are used ONLY in the Skill rankings; every other number on the dashboard is the actual number.</div>
+    The weights are used ONLY in the Skill rankings; every other number on the dashboard is the actual number.</div>
 
-  <div class="sec card">
+  <div class="sec">
     <h2>1. Share of each player's score, by position <span>(Points Added weights)</span></h2>
-    <table><tr><th>Skill <div class="sub">what it is ranked on</div></th>${groups.map(posHd).join('')}</tr>${shareRows}</table>
-    <div class="note"><b>Bold</b> = 5% or more: the skill is a row in that position's Skill rankings (rows listed biggest weight first);
-      <b style="color:var(--maroon)">maroon</b> = the biggest piece of that position's score. Grey = under 5%: it still counts in his
-      Overall score but is not ranked on its own. <b>Overall</b> rank = Points Added (each skill's points vs the average touch,
-      times these weights), players with 10+ touches.</div>
+    <table><tr><th>Skill <span class="sub" style="text-transform:none;letter-spacing:0">ranked on</span></th>${groups.map(posHd).join('')}</tr>${shareRows}</table>
+    <div class="note"><b>Bold</b> = 5% or more: a row in that position's Skill rankings (biggest weight first). <b style="color:var(--maroon)">Maroon</b>
+      = the biggest piece of his score. Grey = under 5%: counts in his Overall score only. <b>Overall</b> rank = Points Added
+      (each skill's points vs the average touch, times these weights), players with 10+ touches.</div>
   </div>
 
   <div class="sec">
     <h2>2. How each ranked skill is measured</h2>
-    <div class="grid">
-      <div class="card">
-        <h3>Attacking <span>weighted by situation, by position</span></h3>
-        <table><tr><th>Situation</th>${AG.map(posHd).join('')}</tr>${atkRows}</table>
-        <div class="note">Efficiency <b>(K - E - BLK) / Att</b> in each situation, then combined with these weights (a situation
-          with no attacks is skipped and the rest re-weighted). Situation = the pass before our first attack after we receive
-          serve; every later attack in the rally = transition. BIC and D-ball are their own situation (first ball or transition)
-          for the position with a weight for them. "-" = not counted.${plainAtk.length ? ` ${esc(plainAtk.join(' and ').replace(/^./, c => c.toUpperCase()))}: plain (K - E - BLK) / Att.` : ''}</div>
+    <div class="cols">
+      <div class="col">
+        <div>
+          <h3>Attacking <span>weighted by situation, by position</span></h3>
+          <table><tr><th>Situation</th>${AG.map(posHd).join('')}</tr>${atkRows}</table>
+          <div class="note">Eff <b>(K - E - BLK) / Att</b> in each situation, then weighted. Situation = the pass before our first
+            attack after serve receive; later attacks = transition. BIC / D-ball count on their own (first ball or transition)
+            where weighted. "-" = left out.${plainAtk.length ? ` ${esc(cap(plainAtk.join(' and ')))}: plain eff.` : ''}</div>
+        </div>
+        <div>
+          <h3>Setting <span>setters, weighted by situation</span></h3>
+          <table><tr><th>Situation</th><th class="num">Weight</th></tr>${setRows}</table>
+          <div class="note">Eff of the attacks off his sets, <b>(K - E - BLK) / Att</b>, in each situation, then weighted. Same situations
+            as attacking.${plainSet.length ? ` ${esc(cap(plainSet.join(' and ')))}: plain eff off their sets.` : ''}</div>
+        </div>
+        <div>
+          <h3>Not weighted <span>plain numbers</span></h3>
+          <table class="plain">
+            <tr><td>Blocking</td><td>Block points per set (stuff 1, touch 0.5).</td></tr>
+            <tr><td>Defense</td><td>Digs per set (dig errors not counted).</td></tr>
+            <tr><td>Competition</td><td>(6v6 practice points - his position's average) / 2, plus (match sets won - sets lost) / 2.</td></tr>
+          </table>
+        </div>
       </div>
-      <div class="card">
-        <h3>Passing <span>weighted by grade, all positions</span></h3>
-        <table><tr><th>Grade</th><th class="num">3-pt<div class="sub">points</div></th><th class="num">4-pt<div class="sub">points</div></th><th class="num">Weight</th><th class="num">Counts as<div class="sub">vs a #</div></th></tr>${passRows}</table>
-        <div class="note">Each pass counts by its grade's weight: rating = sum of (weight x points) / sum of weights over his passes,
-          on the pass scale selected (3-pt by default). So an error (aced) counts ${xOf(PWt['='])} a perfect pass and a poor pass
-          ${xOf(PWt['-'])}.</div>
-      </div>
-      <div class="card">
-        <h3>Setting <span>setters, weighted by situation</span></h3>
-        <table><tr><th>Situation</th><th class="num">Weight</th></tr>${setRows}</table>
-        <div class="note">Efficiency of the attacks off his sets, <b>(K - E - BLK) / Att</b>, in each situation, then weighted.
-          Situation = the pass before our first set after we receive serve; later sets = transition. Anyone else who sets
-          (e.g. liberos): plain eff off his sets.</div>
-      </div>
-      <div class="card">
-        <h3>Serving <span>Serve Score, lower is better</span></h3>
-        <div class="formula">Serve Score = (1.1 x errors + 0.3 x attempts x avg serve rating - 2.5 x aces) / attempts</div>
-        <table><tr><th>Serve result</th><th class="num">Serve rating</th></tr>${srvRows}</table>
-        <div class="note">Same as 1.1 x error rate + 0.3 x avg serve rating - 2.5 x ace rate: aces bring it down the most, errors
-          push it up. No pass coded: rating from the serve grade (+ 2, ! 3, - 4, / 1.5, other 3). Also the bold last column
-          of every serving table.</div>
+      <div class="col">
+        <div>
+          <h3>Passing <span>weighted by grade, all positions</span></h3>
+          <table><tr><th>Grade</th><th class="num">3-pt<div class="sub">points</div></th><th class="num">4-pt<div class="sub">points</div></th><th class="num">Weight</th><th class="num">Counts as<div class="sub">vs a #</div></th></tr>${passRows}</table>
+          <div class="note">Each pass counts by its grade's weight: rating = sum of (weight x points) / sum of weights, on the pass scale
+            selected (3-pt by default).</div>
+        </div>
+        <div>
+          <h3>Serving <span>Serve Score, lower is better</span></h3>
+          <div class="formula">Serve Score = (1.1 x errors + 0.3 x attempts x avg serve rating - 2.5 x aces) / attempts</div>
+          <table><tr><th>Serve result</th><th class="num">Serve rating</th></tr>${srvRows}</table>
+          <div class="note">Aces bring it down the most, errors push it up. No pass coded: rating from the serve grade (+ 2, ! 3, - 4,
+            / 1.5, other 3). Also the bold last column of every serving table.</div>
+        </div>
       </div>
     </div>
   </div>
 
-  <div class="sec card">
-    <h2>3. Not weighted <span>(plain numbers)</span></h2>
-    <table class="plain">
-      <tr><td>Blocking</td><td>Block points per set: stuff block 1, block touch 0.5.</td></tr>
-      <tr><td>Defense</td><td>Digs per set (dig errors not counted).</td></tr>
-      <tr><td>Competition</td><td>Practice 6v6 points vs his position group's average, divided by 2, plus match sets won minus sets lost
-        (by his share of each set's rallies), divided by 2.</td></tr>
-    </table>
-  </div>
-
-  <div class="foot"><b>How ranks work:</b> each player is ranked against the teammates at his position with attempts in the
-    sessions in view (the Player tab filters apply); ties share a rank. A weighted skill is ranked on the weighted number and
-    the tab also shows "before" = his plain number and rank. The #1 number and position average never show names.</div>
-</div>
+  <div class="foot"><b>How ranks work:</b> vs the teammates at his position with attempts in the sessions in view (Player tab filters
+    apply); ties share a rank. Weighted skills are ranked on the weighted number; "before" = his plain number and rank.</div>
+</div></div>
 <script>
+// one page: if the sheet is taller than a letter page (7.8 x 10.3 in printable = 749 x 988 px), shrink it to fit
+function fitPage() { var el = document.getElementById('wcs'); el.style.zoom = ''; var h = el.offsetHeight; if (h > 980) el.style.zoom = (980 / h).toFixed(3); }
 window.addEventListener('load', function () {
   var ready = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
   Promise.race([ready, new Promise(function (r) { setTimeout(r, 2500); })]).then(function () {
+    fitPage();
     if (!window.__noPrint) { setTimeout(function () { window.focus(); window.print(); }, 300); window.onafterprint = function () { window.close(); }; }
   });
 });

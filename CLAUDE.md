@@ -424,6 +424,18 @@ skill is ranked on the weighted number and shows "before" (plain number + plain 
 - History: the weighted numbers were first shown across the whole Player tab (tiles, Passing card, setter tables)
   and taken back out the same day; harness views outside the rankings section are identical to before the weighting.
 
+### Coaches' weighting cheat sheet (coach dashboard only, Nov 30, 2026)
+"Weighting cheat sheet" button in the Player tab header (next to "Export player report") -> `exportWeightCheatSheet()`
+opens ONE printable Letter portrait page (`_wcsHtml(dateStr)`, auto print like the other print windows, `window.__noPrint`
+skips it): 1. share of each player's score by position (`DATA.pa_weights`, bold = 5%+ = a Skill rankings row, maroon =
+biggest), 2. how each ranked skill is measured: Attacking by position (`PL_WEIGHTS.atk`), Passing by grade
+(`PL_WEIGHTS.pass`, 3-pt / 4-pt points, "counts as" vs a #), Setting (`PL_WEIGHTS.set`), Serve Score formula + serve
+rating table, Not weighted (blocking, defense, competition), plus a "how ranks work" footer. Built from the live
+settings, so a weight change shows up on the sheet automatically. `fitPage()` shrinks it (CSS zoom) only if taller than
+980px (measured 904px). Engine: same code, title = `TEAM_PROGRAM` (engine-only line `const prog = TEAM_PROGRAM;`).
+Harness view `pdf_weight_cheatsheet`. If the serve rating points in aggregate.py `serve_ratings()` change, update the
+sheet's `srvRows` too (they're text there).
+
 ### Coach-only virtual players (Jake Read 2.0)
 `VIRTUAL_PLAYERS` in `aggregate.py` adds `7L` = "Jake Read 2.0", a libero-only copy of #7 (Fall 2027 only):
 only R/RM/RQ/D/F/E skills (and R/D/E/X Points Added touches) are copied, he's in the LIBEROS group, and
