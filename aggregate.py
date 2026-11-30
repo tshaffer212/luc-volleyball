@@ -761,7 +761,7 @@ GAP_K_CODES   = {'K7', 'KM', 'KP', 'KE', 'KD'}   # gap / shoot sets
 SETTER_ZONE_TO_ROT = {1: 1, 6: 2, 5: 3, 4: 4, 3: 5, 2: 6}
 
 
-def compute_match_rotation_stats(actions, loyola_side='both'):
+def compute_match_rotation_stats(actions, loyola_side='both', with_q=False, q_rot=True):
     """
     Build rotation-based match report tables from LUC-only match actions.
 
@@ -810,6 +810,10 @@ def compute_match_rotation_stats(actions, loyola_side='both'):
     # {setter_num: {rot: {'c': {combo: {k,e,b,bk,a}}, 'h': {atk_num: {...}}}}} — team attack by
     # rotation on balls this setter set (player portal: setters' rotation tab)
     setter_rot = defaultdict(lambda: defaultdict(lambda: {'c': defaultdict(ea), 'h': defaultdict(ea)}))
+    # Coach Player tab (setters, with_q=True): every attacked set as (setter, rotation, hitter, set code, situation)
+    # -> [k, e, bk, a]; situation = pass grade before his set when it is our first set after our reception
+    # ('#', '+', '!', '-', 'o' other), else 'T' (later sets of the rally, or a rally we served).
+    setter_q = defaultdict(lambda: [0, 0, 0, 0])
 
     for rs, rally in sorted(by_rally.items()):
         rot = None
@@ -903,6 +907,14 @@ def compute_match_rotation_stats(actions, loyola_side='both'):
         else:
             quality_buckets.append('transition')
 
+        first_set_i = None       # our first set after our reception (Player tab situations)
+        if with_q and has_rcv:
+            ri = next((j for j, x in enumerate(rally) if x.get('skill_code') == 'R'
+                       and (loyola_side == 'both' or x.get('team_side') == loyola_side)), None)
+            if ri is not None:
+                first_set_i = next((j for j in range(ri + 1, len(rally)) if rally[j].get('skill_code') == 'E'
+                                    and (loyola_side == 'both' or rally[j].get('team_side') == loyola_side)), None)
+
         linked_atk_ids = set()   # attacks credited to a setter's set this rally
 
         # Each setter action → find next attack in same rally (LUC only)
@@ -951,6 +963,11 @@ def compute_match_rotation_stats(actions, loyola_side='both'):
             if not setter_num or not atk_num:
                 continue
 
+            if with_q:
+                sit = (rcv_ev if rcv_ev in ('#', '+', '!', '-') else 'o') if i == first_set_i else 'T'
+                q = setter_q[(setter_num, (rot or '') if q_rot else '', atk_num, '' if cc == 'OVR' else cc, sit)]
+                q[0] += ev == '#'; q[1] += ev == '='; q[2] += ev == '/'; q[3] += 1
+
             if rot:
                 sr = setter_rot[setter_num][rot]
                 add_atk(sr['c'][cc], ev)
@@ -995,7 +1012,7 @@ def compute_match_rotation_stats(actions, loyola_side='both'):
             for s, atks in d.items()
         }
 
-    return {
+    out = {
         'by_player': {
             p: {k: v for k, v in {
                 'rotation_atk':       ser_rot(rot_atk.get(p, {})),
@@ -1013,6 +1030,12 @@ def compute_match_rotation_stats(actions, loyola_side='both'):
                                     for r, x in rots.items()}
                                for sp, rots in setter_rot.items()},
     }
+    if with_q:
+        qs = defaultdict(list)
+        for (sp, r, h, cc, sit), v in sorted(setter_q.items()):
+            qs[sp].append([r, h, cc, sit] + [int(x) for x in v])
+        out['setter_q'] = dict(qs)
+    return out
 
 
 # ── Right-side auto-correction: X6 <-> X8 (matches and scout files) ──────────
@@ -1588,12 +1611,14 @@ def main(raw_path, out_path):
         dig, fbso = compute_rally_sequences(acts, ls)
         ca = compute_call_attacks(acts, ls)
         sa = compute_setter_player_attacks(acts, ls)
-        rot_stats = compute_match_rotation_stats(acts, ls) if s.get('type') == 'match' else None
+        rot_stats = compute_match_rotation_stats(acts, ls, with_q=True) if s.get('type') == 'match' else None
         # Practices: the same setter -> hitter -> pass-quality buckets (all / fbso / perf / good / med / oos /
         # transition) as matches, so the player portal's phase filters count practice sets too
         # (no rotation tables for practices - only setter_atk is kept).
-        sa_q = compute_match_rotation_stats(practice_rallies(acts), ls).get('setter_atk') if s.get('type') != 'match' else None
-        session_rally[sid] = {'dig': dig, 'fbso': fbso, 'call_atk': ca, 'setter_atk': sa, 'rot_stats': rot_stats, 'setter_atk_q': sa_q}
+        rq = compute_match_rotation_stats(practice_rallies(acts), ls, with_q=True, q_rot=False) if s.get('type') != 'match' else None
+        sa_q = rq.get('setter_atk') if rq else None
+        sq = rot_stats.pop('setter_q', {}) if rot_stats else (rq.get('setter_q', {}) if rq else {})
+        session_rally[sid] = {'dig': dig, 'fbso': fbso, 'call_atk': ca, 'setter_atk': sa, 'rot_stats': rot_stats, 'setter_atk_q': sa_q, 'setter_q': sq}
         # Accumulate setter-call → attack outcome per season
         for k_code, combos in ca.items():
             for atk_cc, cv in combos.items():
@@ -1849,6 +1874,7 @@ def main(raw_path, out_path):
             'fbso_by_player': fbso['by_player'],      # receiver → [rcv rallies, FBSO kills]
             'call_attacks':   session_rally[sid]['call_atk'],
             'setter_attacks': session_rally[sid]['setter_atk'],  # setter_pnum -> attacker_pnum -> combo -> {attempts,kills,errors,blocks}
+            'setter_q':       session_rally[sid]['setter_q'],    # coach Player tab (setters): setter -> [[rot, hitter, code, situation, k, e, bk, a]]
             'match_rot_stats': session_rally[sid]['rot_stats'],  # None for practice
             'setter_tab':     compute_setter_tab(s.get('actions', []), ls),  # Setter tab: setter → situation → combos/calls
             'pts_added':      compute_points_added(s.get('actions', []), ls),  # Reports: Points Added — set → player → key → [n, wins]
@@ -2896,7 +2922,7 @@ def main(raw_path, out_path):
                 'fbso_rcv':        fbso_n['rcv_rallies'],
                 'fbso_kills':      fbso_n['fbso_kills'],
                 'fbso_by_player':  fbso_n['by_player'],
-                'match_rot_stats': compute_match_rotation_stats(acts_n, ls),
+                'match_rot_stats': compute_match_rotation_stats(acts_n, ls, with_q=True),
                 'opp_stats':       compute_opp_stats({'actions': acts_n}, ls) if two_sided else None,
                 'player_session':  luc_player_store(s, acts_n, ls, s.get('_keep_unnamed', set())),
                 'setter_tab':      compute_setter_tab(acts_n, ls),   # Reports: pass-adjusted setter efficiency by set

@@ -381,8 +381,18 @@ rankings show "before #N" too (SK entry `before: pn => ...`). Config `PL_WEIGHTS
   compare-to average (`refPass`, before `refPassB`), insight line, Passing card (grade mix line, by serve type
   Rating / Before columns, by-zone boxes, note `PL_PASS_W_NOTE()`), Trends line (`trend.pass`, plain in
   `trend.passB`), Skill rankings Passing row. Check: Owen Smith #19, Fall 2027 matches = 1.90 (before 2.00).
-- Next (asked about, not built yet): setter = efficiency off his sets mixed 30% after a 3-pt pass, 35% 2-pt, 5% 1-pt,
-  30% transition (Fall 2027 matches: #16 .441 -> .418, #20 .392 -> .392, #13 .352 -> .349).
+- Done: setters (Nov 30), SETTERS group only (liberos who set keep the old plain Setting section). Weighted eff =
+  30% eff after a 3-pt pass + 35% after a 2-pt pass (+ and !) + 5% after a 1-pt pass + 30% transition, over the
+  situations he has sets in (other first ball 'o' not weighted); before = all his sets, plain. `PL_WEIGHTS.set`
+  {'3','2','1','T'}, `plSetRows()` / `plSetEff()` / `plSetterW()` (builds By set call, By situation + Weight column +
+  "Weighted (his rating)" / "Before" rows, By hitter, Setting by rotation), overview tile "Setter Eff (weighted)",
+  Setting tiles Sets / Weighted Eff, Skill rankings Setting row (SR / SRby). By set call pass buttons for setters
+  now pick the SITUATION of the set (first set after our pass; later sets = transition), not the Reports' whole-
+  rally bucket. Data: aggregate.py `compute_match_rotation_stats(..., with_q=True)` -> `setter_q` rows
+  [rot, hitter, code, situation, k, e, bk, a], linked like the Reports / rotation tables (session['setter_q'] for
+  matches + practices (rot ''), per set in dashboard_sets match_rot_stats.setter_q); +0.5 MB data, +0.3 MB sets.
+  Check (Fall 2027 matches): #16 .418 (before .441), #20 .391 (.392), #13 .349 (.352). Small samples swing a lot
+  at the call / hitter / rotation level (a 1-set situation gets its full weight).
 
 ### Coach-only virtual players (Jake Read 2.0)
 `VIRTUAL_PLAYERS` in `aggregate.py` adds `7L` = "Jake Read 2.0", a libero-only copy of #7 (Fall 2027 only):
