@@ -357,6 +357,7 @@ choice). Never shows who is above / below. NOT in the player portal (players.htm
 ### Player tab for setters (coach dashboard only, Nov 29, 2026)
 - Order for SETTERS: Overview, Rankings, Setting, Setting by rotation, then Attacking cut to ONE line (K E BLK Att
   Eff K%, shown when he has any attack). Other positions keep the full Attacking card first.
+- (Nov 30: these setter sections show actual numbers; weighted setting eff is in Skill rankings only.)
 - Setting card (anyone with the Setting section, so liberos who set too): tiles, then "By set call" = attacks off his
   sets by set code (CALL_ORDER X5 V5 X6 V6 XP X8 X1 X2 X7, "Other / no call", Total): K E BLK Att Eff K% Share,
   "All S Eff" = every setter on that call in the same sessions / filter (eff colored via `effTone` vs that). Pass
@@ -371,28 +372,24 @@ choice). Never shows who is above / below. NOT in the player portal (players.htm
   shows a note. Not in the player portal. Same patch in the engine template.
 
 ### Player tab weighted grading (coach dashboard only, Nov 30, 2026; one skill at a time)
-The user is re-weighting skills for the coach Player tab only (every other tab, Reports, the portal and Points
-Added keep the plain numbers). Rules for every skill added: the Player tab shows and RANKS (Skill rankings) on the
-weighted number, and always shows the plain number next to it as "before" for the same filters (`plBefore()`);
-rankings show "before #N" too (SK entry `before: pn => ...`). Config `PL_WEIGHTS` (engine: profile
-`metrics.player_tab_weights`, passed to the page by `public()`).
-- Done: pass (Nov 30). `plPassW(ev)` = each pass counts by its grade's weight: # 20%, + 20%, ! 20% (3-pt: 2-point),
-  - 10%, / 20%, = 30%; points on the selected pass scale. Used in: overview tile "Pass Rating (3-pt, weighted)",
-  compare-to average (`refPass`, before `refPassB`), insight line, Passing card (grade mix line, by serve type
-  Rating / Before columns, by-zone boxes, note `PL_PASS_W_NOTE()`), Trends line (`trend.pass`, plain in
-  `trend.passB`), Skill rankings Passing row. Check: Owen Smith #19, Fall 2027 matches = 1.90 (before 2.00).
-- Done: setters (Nov 30), SETTERS group only (liberos who set keep the old plain Setting section). Weighted eff =
-  30% eff after a 3-pt pass + 35% after a 2-pt pass (+ and !) + 5% after a 1-pt pass + 30% transition, over the
-  situations he has sets in (other first ball 'o' not weighted); before = all his sets, plain. `PL_WEIGHTS.set`
-  {'3','2','1','T'}, `plSetRows()` / `plSetEff()` / `plSetterW()` (builds By set call, By situation + Weight column +
-  "Weighted (his rating)" / "Before" rows, By hitter, Setting by rotation), overview tile "Setter Eff (weighted)",
-  Setting tiles Sets / Weighted Eff, Skill rankings Setting row (SR / SRby). By set call pass buttons for setters
-  now pick the SITUATION of the set (first set after our pass; later sets = transition), not the Reports' whole-
-  rally bucket. Data: aggregate.py `compute_match_rotation_stats(..., with_q=True)` -> `setter_q` rows
-  [rot, hitter, code, situation, k, e, bk, a], linked like the Reports / rotation tables (session['setter_q'] for
-  matches + practices (rot ''), per set in dashboard_sets match_rot_stats.setter_q); +0.5 MB data, +0.3 MB sets.
-  Check (Fall 2027 matches): #16 .418 (before .441), #20 .391 (.392), #13 .349 (.352). Small samples swing a lot
-  at the call / hitter / rotation level (a 1-set situation gets its full weight).
+The user is re-weighting skills for the coach Player tab's SKILL RANKINGS ONLY (user, Nov 30: "the only place I want
+the weighted numbers is the skill rankings; the rest of the report shows actual numbers"). Every other section of
+the Player tab, every other tab, the portal and Points Added show the plain numbers. In Skill rankings a weighted
+skill is ranked on the weighted number and shows "before" (plain number + plain rank, `plBefore()`, SK entry
+`before: pn => ...`). Config `PL_WEIGHTS` (engine: profile `metrics.player_tab_weights`, passed by `public()`).
+- Pass: `plPassW(ev)` = each pass counts by its grade's weight: # 20%, + 20%, ! 20% (3-pt: 2-point), - 10%, / 20%,
+  = 30%; points on the selected pass scale. Rankings Passing row only (avg = weighted over the pooled passes).
+  Check: Owen Smith #19, Fall 2027 matches = 1.90 (before 2.00), #3 of 3 liberos either way.
+- Setters (SETTERS group only): weighted eff = 30% eff after a 3-pt pass + 35% after a 2-pt pass (+ and !) + 5%
+  after a 1-pt pass + 30% transition, over the situations he has sets in (other first ball 'o' not weighted).
+  `PL_WEIGHTS.set` {'3','2','1','T'}, `plSetRows()` / `plSetEff()` (SR / SRby in renderPlayerDetail). Rankings
+  Setting row only; before = his Raw Eff (`plSetterEval().raw`, same number as the Setting section). Situation =
+  pass before our first set after our reception; later sets / rallies we served = transition. Data: aggregate.py
+  `compute_match_rotation_stats(..., with_q=True)` -> `setter_q` rows [rot, hitter, code, situation, k, e, bk, a]
+  (session['setter_q'] for matches + practices, per set in dashboard_sets match_rot_stats.setter_q).
+  Check (Fall 2027 matches): #16 .418 (before .441), #20 .391 (.392), #13 .349 (.352).
+- History: the weighted numbers were first shown across the whole Player tab (tiles, Passing card, setter tables)
+  and taken back out the same day; harness views outside the rankings section are identical to before the weighting.
 
 ### Coach-only virtual players (Jake Read 2.0)
 `VIRTUAL_PLAYERS` in `aggregate.py` adds `7L` = "Jake Read 2.0", a libero-only copy of #7 (Fall 2027 only):
