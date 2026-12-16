@@ -1532,6 +1532,11 @@ def add_virtual_players(output, sets_out):
                         se_d['player_session'][num] = c
                 if src in (se_d.get('fbso_by_player') or {}):
                     se_d['fbso_by_player'][num] = list(se_d['fbso_by_player'][src])
+                for sn2, pl in (se_d.get('pts_added') or {}).items():   # red zone entries only
+                    if src in pl:
+                        kk = {k: x for k, x in pl[src].items() if k.split('|')[0] in v['pa_skills']}
+                        if kk:
+                            pl[num] = kk
         comp = (output.get('competition') or {}).get(se, {})
         if src in comp:
             comp[num] = comp[src]                    # same drill results as the real player
@@ -3036,8 +3041,17 @@ def main(raw_path, out_path):
         two_sided = any(a.get('team_side') != ls for a in acts)
         full_roster = opp_match.get(sid, {}).get('roster')
         per = {}
-        for n in set_nums:
-            acts_n = [a for a in acts if a.get('set_number') == n]
+        # Red zone (Reports "Situation" filter): the same structures from red zone rallies only (in_red_zone() =
+        # leader at 20+, 10+ in set 5, within 3). Keys 'rz' = whole match, '<set>rz' = that set; missing = none.
+        acts_rz = [a for a in acts if in_red_zone(a)]
+        slices = [(str(n), [a for a in acts if a.get('set_number') == n], False) for n in set_nums]
+        if acts_rz:
+            slices.append(('rz', acts_rz, True))
+            for n in set_nums:
+                acts_nrz = [a for a in acts_rz if a.get('set_number') == n]
+                if acts_nrz:
+                    slices.append((f'{n}rz', acts_nrz, True))
+        for key, acts_n, is_rz in slices:
             _, fbso_n = compute_rally_sequences(acts_n, ls)
             e = {
                 'fbso_rcv':        fbso_n['rcv_rallies'],
@@ -3048,6 +3062,9 @@ def main(raw_path, out_path):
                 'player_session':  luc_player_store(s, acts_n, ls, s.get('_keep_unnamed', set())),
                 'setter_tab':      compute_setter_tab(acts_n, ls),   # Reports: pass-adjusted setter efficiency by set
             }
+            if key == 'rz':   # Reports cards that read set-keyed data from the session (keyed by set, so the Set filter still applies)
+                e['pts_added'] = compute_points_added(acts_n, ls)
+                e['pass_hit']  = compute_pass_hit(acts_n, ls)
             if full_roster:
                 res = opp_bundle(s, acts_n, roster=full_roster)
                 if res:
@@ -3060,7 +3077,7 @@ def main(raw_path, out_path):
                         'luc_stats':           om['luc_stats'],
                         'opp_player_session':  ostore,
                     })
-            per[str(n)] = e
+            per[key] = e
         sets_out[sid] = per
 
     output['pa_weights'] = PA_WEIGHTS

@@ -857,6 +857,14 @@
       </select>
       <span id="rpt-set-note" style="font-size:11px;color:var(--text-muted);margin-left:6px"></span>
     </div>
+    <div class="filter-sep" id="rpt-rz-sep" style="display:none"></div>
+    <div id="rpt-rz-filter" style="display:none"><label>Situation</label><br>
+      <select id="rpt-rz" onchange="setRptRZ(this.value === 'rz')" style="margin-top:4px" title="Red zone = the end of a set: the leading team has 20+ points (10+ in set 5) and the teams are within 3 points">
+        <option value="all">All rallies</option>
+        <option value="rz">Red zone only</option>
+      </select>
+      <span id="rpt-rz-note" style="font-size:11px;color:var(--text-muted);margin-left:6px"></span>
+    </div>
     <div class="filter-sep" id="rpt-side-sep" style="display:none"></div>
     <div id="rpt-side-filter" style="display:none"><label>Team</label><br><div style="display:flex;gap:4px;margin-top:4px">
       <button onclick="setRptTeamSide('luc')" id="rpt-side-luc" style="padding:5px 11px;border-radius:4px;border:1px solid var(--border);cursor:pointer;font-size:12px;background:var(--maroon);color:#fff">Loyola</button>
@@ -906,6 +914,7 @@
   <div id="rpt-empty" class="empty mt-20">Select one or more sessions above to see a detailed report.</div>
 
   <div id="rpt-xlsx-area" style="display:none">
+    <div id="rpt-rz-banner" style="display:none;margin-top:16px;padding:10px 14px;border-left:4px solid var(--maroon);background:var(--surface2);font-size:14px"></div>
     <div style="display:flex;gap:6px;margin-top:16px;margin-bottom:16px;flex-wrap:wrap">
       <!-- Practice tabs (shown when filter != match) -->
       <button id="rpt-subtab-servrcv"  class="rpt-sub-tab active" onclick="showRptTab('servrcv')">Serve &amp; Receive</button>
@@ -4127,6 +4136,7 @@ function _rptFilterLines(tabs) {
   if (sessionTypeFilter === 'match') {
     f.push(['Team', rptTeamSide === 'opp' ? 'Opponent' : 'Loyola']);
     f.push(['Set', rptSetFilter === 'all' ? 'All sets' : `Set ${rptSetFilter}`]);
+    f.push(['Situation', rptRZ ? 'RED ZONE ONLY (leader at 20+, 10+ in set 5, within 3)' : 'All rallies']);
   }
   f.push(['Players', rptPlayerFilter ? rptPlayerBtnLabel() : 'All players']);
   f.push(['Pass scale', rcvPassScale + '-point']);
@@ -4738,7 +4748,29 @@ function buildBlockDefSheet(groups) {
 // match, recomputed from that set's actions). It's fetched the first time a set
 // is picked, then swapped in exactly like the Opponent toggle swaps its data.
 let rptSetFilter = 'all';
+let rptRZ = false;   // Situation filter (Reports, match mode): true = red zone rallies only
 let SETS_DATA = null, SETS_LOADING = null;
+// Key of the slice in dashboard_sets.json: '1'..'5' = that set, 'rz' = red zone, '2rz' = red zone of set 2
+function rptSliceKey() { return (rptSetFilter === 'all' ? '' : String(rptSetFilter)) + (rptRZ ? 'rz' : ''); }
+const RPT_RZ_NOTE = 'Red zone only: rallies where, before the rally, the leading team had 20+ points (10+ in set 5) and the teams were within 3.';
+// Set-keyed session data (pts_added, pass_hit) for the Reports cards: red zone version when the Situation filter is on
+function rptSessField(s, f) {
+  if (!rptRZ || s.type !== 'match') return s[f];
+  const e = SETS_DATA?.[s.id]?.rz;
+  return e ? e[f] : null;
+}
+function setRptRZ(on) {
+  rptRZ = !!on;
+  const note = document.getElementById('rpt-rz-note');
+  if (!rptRZ || SETS_DATA) { if (note) note.textContent = ''; renderRptDetail(); return; }
+  if (note) note.textContent = 'Loading red zone data...';
+  loadSetsData()
+    .then(() => { if (note) note.textContent = ''; renderRptDetail(); })
+    .catch(() => {
+      if (note) note.textContent = 'Red zone data unavailable (open the dashboard from the website)';
+      rptRZ = false; const sel = document.getElementById('rpt-rz'); if (sel) sel.value = 'all';
+    });
+}
 
 function loadSetsData() {
   if (SETS_DATA) return Promise.resolve(SETS_DATA);
@@ -4766,9 +4798,16 @@ function setRptSetFilter(v) {
 
 // Rebuild the Set dropdown from the sets present in the selected matches
 function refreshRptSetOptions(isMatch) {
-  ['rpt-set-filter','rpt-set-sep'].forEach(id => {
+  ['rpt-set-filter','rpt-set-sep','rpt-rz-filter','rpt-rz-sep'].forEach(id => {
     const el = document.getElementById(id); if (el) el.style.display = isMatch ? '' : 'none';
   });
+  if (!isMatch) rptRZ = false;
+  const rzSel = document.getElementById('rpt-rz'); if (rzSel) rzSel.value = rptRZ ? 'rz' : 'all';
+  const ban = document.getElementById('rpt-rz-banner');
+  if (ban) {
+    ban.style.display = rptRZ ? '' : 'none';
+    ban.innerHTML = rptRZ ? `<b style="color:var(--maroon);letter-spacing:.5px">RED ZONE ONLY</b> - ${RPT_RZ_NOTE.replace('Red zone only: ', '')} The numbers and every report below use only those rallies (the trend charts above do not). Points Added leaves out Competition.` : '';
+  }
   const sel = document.getElementById('rpt-set');
   if (!sel) return;
   const sets = new Set();
@@ -4782,14 +4821,14 @@ function refreshRptSetOptions(isMatch) {
 const _SET_FIELDS = ['match_rot_stats','setter_tab','fbso_rcv','fbso_kills','fbso_by_player','opp_stats',
                      'match_rot_stats_opp','opp_fbso_rcv','opp_fbso_kills','opp_fbso_by_player','luc_stats'];
 function withRptSet(fn) {
-  if (rptSetFilter === 'all' || !SETS_DATA) return fn();
-  const n = String(rptSetFilter);
+  if ((rptSetFilter === 'all' && !rptRZ) || !SETS_DATA) return fn();
+  const n = rptSliceKey();
   const saved = { ps: DATA.player_session, ops: DATA.opp_player_session, sess: [] };
   const ps = {}, ops = {};
   try {
     for (const s of DATA.sessions) {
       if (s.type !== 'match') continue;
-      const e = SETS_DATA[s.id]?.[n] || null;      // null to this match had no such set
+      const e = SETS_DATA[s.id]?.[n] || null;      // null = this match had no such set (or no red zone rallies in it)
       saved.sess.push([s, _SET_FIELDS.map(f => s[f])]);
       for (const f of _SET_FIELDS) s[f] = e ? (e[f] ?? null) : (f.includes('fbso') ? 0 : null);
       if (!e || !rptSelected.has(s.id)) continue;
@@ -5252,9 +5291,10 @@ function renderPointsAdded() {
   for (const s of DATA.sessions) {
     if (!rptSelected.has(s.id)) continue;
     if (s.date) dates.add(s.date);
-    if (!s.pts_added || !tables[s.type]) continue;
+    const paS = rptSessField(s, 'pts_added');
+    if (!paS || !tables[s.type]) continue;
     const T = tables[s.type];
-    for (const [sn, pl] of Object.entries(s.pts_added)) {
+    for (const [sn, pl] of Object.entries(paS)) {
       if (rptSetFilter !== 'all' && s.type === 'match' && sn !== String(rptSetFilter)) continue;
       for (const [pn, keys] of Object.entries(pl)) {
         if (!getPlayerInfo(pn, s.season)) continue;
@@ -5270,7 +5310,8 @@ function renderPointsAdded() {
   }
   let rows = Object.entries(players).map(([p, o]) => {
     const group = getPlayerGroup(p, o.season);
-    const comp = paCompetition(p, o.season, rptSetFilter === 'all' ? dates : new Set(), rptSelected, rptSetFilter);
+    const comp = rptRZ ? { pts: 0, w: 0, l: 0, six: null, inView: 0, mw: 0, ml: 0 }   // red zone: no Competition
+                       : paCompetition(p, o.season, rptSetFilter === 'all' ? dates : new Set(), rptSelected, rptSetFilter);
     const W = paWeighted(o.v, comp.pts, group);
     return { p, ...o, group, comp, w: W.w, total: W.total };
   }).filter(r => r.touches >= 10);
@@ -5383,8 +5424,9 @@ function renderHitterAdjusted() {
   const z = () => ({k:0,e:0,b:0,a:0});
   const hit = {};   // pnum -> {season, cells: {sit: r}}
   for (const s of DATA.sessions) {
-    if (!rptSelected.has(s.id) || !s.pts_added) continue;
-    for (const [sn, pl] of Object.entries(s.pts_added)) {
+    const paS = rptSessField(s, 'pts_added');
+    if (!rptSelected.has(s.id) || !paS) continue;
+    for (const [sn, pl] of Object.entries(paS)) {
       if (rptSetFilter !== 'all' && s.type === 'match' && sn !== String(rptSetFilter)) continue;
       for (const [pn, keys] of Object.entries(pl)) {
         for (const [k, rec] of Object.entries(keys)) {
@@ -5494,8 +5536,9 @@ function renderPassHit() {
   const z = () => ({ n:0, k:0, e:0, b:0, w:0 });
   const pl = {};
   for (const s of DATA.sessions) {
-    if (!rptSelected.has(s.id) || !s.pass_hit) continue;
-    for (const [sn, pp] of Object.entries(s.pass_hit)) {
+    const phS = rptSessField(s, 'pass_hit');
+    if (!rptSelected.has(s.id) || !phS) continue;
+    for (const [sn, pp] of Object.entries(phS)) {
       if (rptSetFilter !== 'all' && s.type === 'match' && sn !== String(rptSetFilter)) continue;
       for (const [pn, v] of Object.entries(pp)) {
         if (!getPlayerInfo(pn, s.season)) continue;

@@ -180,7 +180,8 @@ pages; `dashboard_template_v2.html` is retired (a stub).
 - Rollback: the old dark (v1) files are in `archive/v1/` (git-ignored, local only) and in git history.
   To go back: copy `archive/v1/dashboard_template.html` -> `dashboard_template.html` and
   `archive/v1/players.html` -> `players.html`, rebuild, push.
-- Verification harness: `node "<outputs>/v2_harness/render_all.js" dashboard_template.html dashboard_data.json <outdir>`
+- Verification harness: `node "../Volley App/tools/harness/render_all.js" dashboard_template.html dashboard_data.json <outdir>`
+  (needs Node.js; the master copy lives in the Volley App, run it from this folder)
   (renders every tab / report / PDF and flags JS errors, dark leftovers, efficiency shown as %, junk text).
 
 ### Points Added (weighted by position)
@@ -260,6 +261,17 @@ then maps it through `SETTER_ZONE_TO_ROT`. Sanity check: D-balls (X8/V8) land in
   rotation numbers from `opp_rotation_stats[opp].rz` (compute_scout_rotation_stats(rz_only=True)); subs use
   their own score (`scRZsub`). Applies to Team report, Player scouting, Setter locations and all PDFs; set starts
   and set-to-set changes are set-level, so they are not filtered (noted on the cards).
+
+### Reports red zone filter (Dec 16, 2026, user request)
+Reports tab, match mode: "Situation" select (`rpt-rz`: All rallies / Red zone only) next to the Set filter, same
+definition as scouting (`in_red_zone()`: leader at 20+, 10+ in set 5, within 3; user confirmed). aggregate.py's
+per-set block also writes red zone slices to `dashboard_sets.json`: `rz` = whole match, `<set>rz` = that set (missing =
+no red zone rallies); the `rz` entry also carries `pts_added` / `pass_hit` (keyed by set). Page: `rptRZ`,
+`rptSliceKey()` picks the slice in `withRptSet()`; Points Added / Hitter adjusted / Pass & Hit read
+`rptSessField(s, f)`; Points Added leaves out Competition in red zone; `#rpt-rz-banner` says RED ZONE ONLY; PDF filter
+line "Situation". Trend charts are not filtered. Matches with no red zone rally (blowouts, the 44 Spring 2025
+practice files typed match) simply drop out. Harness views rpt_rz_* (checks red zone < all and sets sum to the
+match). Same in the engine. Pre-change copies: `archive/before-red-zone-reports-2026-12-16/`.
 
 ### Scouting match checklist (Nov 27, 2026)
 "Matches" picker in the scouting detail header (`scFilesPicker()`, next to the Team report / Player scouting /
@@ -486,6 +498,9 @@ rotation on balls they set (`match_rot_stats.setter_rot` from `aggregate.py`) in
   only, no data). players.html `openScouting()` unlocks the data, fills `__DASHBOARD_DATA__` and sets
   `window.SCOUT_APP` -> the template's `scoutAppInit()` (instead of `init()`) shows only the scout tab and the
   `html.scout-app` CSS hides the coach gate, header and nav. Push `scout_app.html` too.
+
+Publish every change when it is done (user rule, Dec 16, 2026, replaces "push only after he has seen it"):
+make the change, rebuild, run the checks, then commit and push without waiting for his review, and tell him what changed.
 
 To push to GitHub (must be done from terminal, not sandbox — git lock issues):
 ```bash
