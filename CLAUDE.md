@@ -45,13 +45,16 @@ Current: Stainslaw -> Stanislaw (#9 Chacinski). When renaming a current player, 
 
 ---
 
-## Every change goes to EVERY team's dashboard (user rule, Nov 29, 2026)
+## Other teams' dashboards: log changes, rebuild only when asked (user rule, Dec 16, 2026; replaces the Nov 29 rule)
 
-Any change to the coach dashboard (`dashboard_template.html`, `parse_dvw.py`, `aggregate.py`) must also be made in
-the Volley App engine (`../Volley App/engine/`, same patch; "Loyola" text becomes `${htm(TEAM.name)}`, team-specific
-choices become profile settings) so the other teams' dashboards (UCLA and any team added later) get it too. Then run
-`python3 tools/update_all_teams.py` in `../Volley App`: it checks Loyola (parse / data / views identical + a
-code-sync step that fails if a live template line is missing from the engine) and rebuilds every other team.
+Do NOT patch the Volley App engine or rebuild UCLA / other teams with each change (saves tokens). Instead, every time
+the coach dashboard (`dashboard_template.html`, `parse_dvw.py`, `aggregate.py`) changes, add an entry to
+`../Volley App/PENDING_CHANGES.md` (date, what changed, files / functions, where the change lives in LUC so it can be
+copied). When the user asks for the other teams to be rebuilt, apply every pending entry to `../Volley App/engine/`
+at once (same patch; "Loyola" text becomes `${htm(TEAM.name)}`, team-specific choices become profile settings),
+run `python3 tools/update_all_teams.py` in `../Volley App` ONE time (Loyola check + code sync + rebuild every team),
+then mark those entries done. Note: until then the code-sync step will report the pending lines as missing; that is
+expected.
 Changes to `players.html` / the portal stay Loyola-only until the portal is in the engine.
 
 ## Pass scale default = 3-point (Nov 29, 2026)
@@ -499,8 +502,26 @@ rotation on balls they set (`match_rot_stats.setter_rot` from `aggregate.py`) in
   `window.SCOUT_APP` -> the template's `scoutAppInit()` (instead of `init()`) shows only the scout tab and the
   `html.scout-app` CSS hides the coach gate, header and nav. Push `scout_app.html` too.
 
-Publish every change when it is done (user rule, Dec 16, 2026, replaces "push only after he has seen it"):
-make the change, rebuild, run the checks, then commit and push without waiting for his review, and tell him what changed.
+## Print windows: no extra blank page in Safari (Dec 20, 2026)
+Every print window (`_writePdf`, `_playerPdfHtml`, `_wcsHtml`, `exportScoutPlayersPDF`, `exportSetterMapPDF`,
+players.html `exportPortalPDF`) has `@media print{html{min-width:750px}}` (745px for the cheat sheet, .35in margins)
+next to its `@page` rule. Why: Safari/WebKit prints a 720px-wide page at 1.25+ px per pt, so a Letter page holds only
+~945px and the 960px sheets ran ~15px over -> every page got a trailing (blank / footer-only) page. The wider print
+layout makes WebKit shrink ~4% more so each sheet fits; Chrome is unchanged (its page is 758px wide, renders are
+pixel-identical). `.pg:last-child` -> `.pg:last-of-type` (the closing <script> made :last-child never match).
+Do NOT make the sheets taller than 720x960 or remove these rules. Test: Swift WKWebView print tool (Dec 20 session)
+counts pages: before 2/2/16/12/2/4 (player, reports, scout players, team, serve plan, setter map), after 1/1/8/6/1/2.
+Backup: `archive/before-pdf-blank-page-2026-12-20/`.
+
+## Publishing and rollback (user rules, Dec 16, 2026)
+- Publish every change when it is done (replaces "push only after he has seen it"): make the change, rebuild, run
+  the checks, then commit and push without waiting for his review, and tell him what changed.
+- EXCEPTION: when he asks for an example / preview / "what it would look like" first, do NOT push. Build it locally,
+  show him (preview: double-click "Upload DVW.command", then http://127.0.0.1:8765/preview/dashboard.html, or
+  screenshots), and push only after he says go.
+- Always keep a version to go back to: before changing files, copy them to `archive/before-<change>-<date>/`
+  (git-ignored, local) and commit + push each change as its own commit (so `git revert <commit>` undoes it).
+  Tell him where the backup is.
 
 To push to GitHub (must be done from terminal, not sandbox — git lock issues):
 ```bash

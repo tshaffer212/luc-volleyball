@@ -835,6 +835,8 @@ function exportPortalPDF(all) {
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{background:#fff}
   body{font-family:var(--sans);font-size:11px;color:var(--ink);font-variant-numeric:tabular-nums;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  /* Safari prints a 720px-wide page at 1.25+ px per pt, so a 960px sheet ran ~15px past the page and printed an extra (blank) page. A slightly wider print layout makes it shrink a touch more, so each sheet fits its page (Chrome is unchanged: its page is 758px wide). */
+  @media print{html{min-width:750px}}
   @page{size:letter portrait;margin:.3in}
   .sheet{width:720px;height:960px;overflow:hidden;position:relative;page-break-after:always;break-after:page;margin:0 auto;background:#fff}
   .sheet:last-child{page-break-after:auto;break-after:auto}

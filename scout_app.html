@@ -4275,6 +4275,8 @@ function _writePdf(win, { sections, filters, sessionLine, kpiHTML, dateStr }) {
   /* Letter portrait. Pages are sized a little under the printable area so they fit
      even with Safari's own margins + header/footer. (Portrait only: Safari judges
      print "orientation" by the window shape, which picked the wrong layout.) */
+  /* Safari prints a 720px-wide page at 1.25+ px per pt, so a 960px sheet ran ~15px past the page and printed an extra (blank) page. A slightly wider print layout makes it shrink a touch more, so each sheet fits its page (Chrome is unchanged: its page is 758px wide). */
+  @media print{html{min-width:750px}}
   @page{size:letter portrait;margin:.3in}
   .sheet{width:720px;height:960px;overflow:hidden;position:relative;page-break-after:always;break-after:page;margin:0 auto;background:#fff}
   .sheet:last-child{page-break-after:auto;break-after:auto}
@@ -7193,6 +7195,8 @@ function _playerPdfHtml({ detailHTML, filters, title, dateStr }) {
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{background:#fff}
   body{font-family:var(--sans);font-size:10px;color:var(--text);font-variant-numeric:tabular-nums;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  /* Safari prints a 720px-wide page at 1.25+ px per pt, so a 960px sheet ran ~15px past the page and printed an extra (blank) page. A slightly wider print layout makes it shrink a touch more, so each sheet fits its page (Chrome is unchanged: its page is 758px wide). */
+  @media print{html{min-width:750px}}
   @page{size:letter portrait;margin:.3in}
   .pg{width:720px;height:960px;overflow:hidden;display:flex;flex-direction:column;margin:0 auto;background:#fff}
   @media screen{ body{background:#8a8780;padding:14px 0} .pg{box-shadow:0 2px 12px rgba(0,0,0,.35);margin:0 auto 14px} }
@@ -7464,6 +7468,8 @@ function _wcsHtml(dateStr) {
           --serif:"Source Serif 4","Iowan Old Style",Charter,Georgia,serif; --sans:"IBM Plex Sans",-apple-system,"Helvetica Neue",Arial,sans-serif; }
   *{margin:0;padding:0;box-sizing:border-box}
   body{font-family:var(--sans);font-size:11px;color:var(--text);font-variant-numeric:tabular-nums;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  /* Safari prints a 720px-wide page at 1.25+ px per pt, so a 960px sheet ran ~15px past the page and printed an extra (blank) page. A slightly wider print layout makes it shrink a touch more, so each sheet fits its page (Chrome is unchanged: its page is 758px wide). */
+  @media print{html{min-width:745px}}
   @page{size:letter portrait;margin:.35in}
   .pg{width:740px;margin:0 auto;background:#fff}
   @media screen{ body{background:#8a8780;padding:14px 0} .pg{box-shadow:0 2px 12px rgba(0,0,0,.35);padding:22px 24px} }
@@ -8242,9 +8248,11 @@ function exportScoutPlayersPDF() {
   :root{--text:#1c1b19;--text-muted:#6b6760;--text-dim:#9a958c;--border:#d9d5cc;--surface2:#f4f2ed;--maroon:#7a0026;--hi:#2e6b3a;--lo:#a3281f;--green:#2e6b3a;--red:#a3281f}
   *{margin:0;padding:0;box-sizing:border-box}
   body{font-family:"IBM Plex Sans",-apple-system,Arial,sans-serif;color:var(--text);font-size:9px;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-variant-numeric:tabular-nums}
+  /* Safari prints a 720px-wide page at 1.25+ px per pt, so a 960px sheet ran ~15px past the page and printed an extra (blank) page. A slightly wider print layout makes it shrink a touch more, so each sheet fits its page (Chrome is unchanged: its page is 758px wide). */
+  @media print{html{min-width:750px}}
   @page{size:letter portrait;margin:.3in}
   .pg{width:720px;height:960px;overflow:hidden;display:flex;flex-direction:column;gap:8px;margin:0 auto;page-break-after:always;break-after:page}
-  .pg:last-child{page-break-after:auto;break-after:auto}
+  .pg:last-of-type{page-break-after:auto;break-after:auto}
   @media screen{body{background:#8a8780;padding:14px 0}.pg{background:#fff;padding:0;box-shadow:0 2px 12px rgba(0,0,0,.35);margin:0 auto 14px}}
   .top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid var(--text);padding:4px 2px}
   .top b{font-size:9px;letter-spacing:1.3px;text-transform:uppercase;color:var(--maroon)}
@@ -8680,9 +8688,11 @@ function exportSetterMapPDF() {
   :root{--text:#1c1b19;--text-muted:#6b6760;--text-dim:#9a958c;--border:#d9d5cc;--surface2:#f4f2ed;--maroon:#7a0026;--hi:#2e6b3a;--lo:#a3281f;--serif:"Source Serif 4",Georgia,serif}
   *{margin:0;padding:0;box-sizing:border-box}
   body{font-family:"IBM Plex Sans",-apple-system,Arial,sans-serif;color:var(--text);-webkit-print-color-adjust:exact;print-color-adjust:exact;font-variant-numeric:tabular-nums}
+  /* Safari prints a 720px-wide page at 1.25+ px per pt, so a 960px sheet ran ~15px past the page and printed an extra (blank) page. A slightly wider print layout makes it shrink a touch more, so each sheet fits its page (Chrome is unchanged: its page is 758px wide). */
+  @media print{html{min-width:750px}}
   @page{size:letter portrait;margin:.3in}
   .pg{width:720px;height:960px;overflow:hidden;display:flex;flex-direction:column;align-items:center;gap:10px;margin:0 auto;page-break-after:always;break-after:page}
-  .pg:last-child{page-break-after:auto;break-after:auto}
+  .pg:last-of-type{page-break-after:auto;break-after:auto}
   @media screen{body{background:#8a8780;padding:14px 0}.pg{background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.35);margin:0 auto 14px}}
   .top{width:100%;display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid var(--text);padding:4px 2px}
   .top b{font-size:9px;letter-spacing:1.3px;text-transform:uppercase;color:var(--maroon)}
