@@ -2279,6 +2279,11 @@ def main(raw_path, out_path):
                 'fbso_rallies':0,'fbso_kills':0,'rcv_att':0,'rcv_in_sys':0}
         # same receive numbers split by the serve they passed: 'spin' (jump spin) / 'float' (jump float + float)
         team_by = {g: {'rcv_att':0,'rcv_in_sys':0,'fbso_rallies':0,'fbso_kills':0,'so_rallies':0,'so_kills':0} for g in ('spin', 'float')}
+        # the same counts per player, for the page's scouting list (pf[..].own): attacks and sets belong to the
+        # hitter, receives with their first-ball sideout / sideout to the passer
+        own_a = defaultdict(lambda: [0, 0, 0, 0])      # (hitter, rot) -> att, k, e, bk
+        own_r = defaultdict(lambda: [0, 0, 0, 0])      # (passer, rot, serve group) -> receives, in system, first-ball kills, sideouts
+        own_s = defaultdict(lambda: [0])               # (hitter, rot, Left / Quick / ...) -> sets
 
         for session in sessions_for_opp:
             opp_side   = opp_side_for_session(session)
@@ -2319,11 +2324,14 @@ def main(raw_path, out_path):
                 tb = team_by[sg] if sg else None
                 rbb = rotations[rot_key]['rcv']['by'].setdefault(sg, {'att': 0, 'in_sys': 0, 'fbso_kills': 0}) if (sg and rot_key) else None
                 if has_rcv:
+                    own = own_r[(str(first_rcv.get('player_num') or ''), int(rot_key or 0), sg)]
+                    so_before = team['so_kills']
                     ev  = first_rcv.get('evaluation','')
                     in_sys = 1 if ev in ('#','+') else 0
                     zone   = str(first_rcv.get('end_zone') or '')
                     team['rcv_att']    += 1
                     team['rcv_in_sys'] += in_sys
+                    own[0] += 1; own[1] += in_sys
                     if tb is not None:
                         tb['rcv_att'] += 1; tb['rcv_in_sys'] += in_sys; tb['fbso_rallies'] += 1; tb['so_rallies'] += 1
                     if rbb is not None:
@@ -2347,6 +2355,7 @@ def main(raw_path, out_path):
                     team['fbso_rallies'] += 1
                     if is_fbso:
                         team['fbso_kills'] += 1
+                        own[2] += 1
                         if tb is not None: tb['fbso_kills'] += 1
                         if rbb is not None: rbb['fbso_kills'] += 1
                     if rot_key:
@@ -2374,6 +2383,8 @@ def main(raw_path, out_path):
                             if tb is not None: tb['so_kills'] += (1 if side == srv_side else 0)
                             break
 
+                    own[3] += team['so_kills'] - so_before
+
                 # ── Attacks ───────────────────────────────────────────────────
                 for a in opp_acts:
                     if a.get('skill_code') != 'A':
@@ -2387,6 +2398,8 @@ def main(raw_path, out_path):
                     team['k']   += k
                     team['e']   += er
                     team['bk']  += bk
+                    oa = own_a[(str(a.get('player_num') or ''), int(rot_key or 0))]
+                    oa[0] += 1; oa[1] += k; oa[2] += er; oa[3] += bk
                     if rot_key:
                         rb = rotations[rot_key]['atk']
                         rb['att'] += 1
@@ -2415,6 +2428,7 @@ def main(raw_path, out_path):
                     if nxt and s_key:
                         cat = atk_zone_cat(nxt, s_rot)
                         rotations[s_key]['set']['att']    += 1
+                        own_s[(str(nxt.get('player_num') or ''), int(s_key), cat)][0] += 1
                         rotations[s_key]['set']['by_zone'][cat] = \
                             rotations[s_key]['set']['by_zone'].get(cat, 0) + 1
 
@@ -2465,7 +2479,8 @@ def main(raw_path, out_path):
             total_sets = sv['sets']
             sv['arot'] = round(sum(int(k)*v for k,v in rots.items())/total_sets,1) if total_sets else 0
 
-        return {'team': team, 'rotations': rotations, 'setters': setters}
+        own = {n: [list(k) + v for k, v in d.items()] for n, d in (('a', own_a), ('r', own_r), ('s', own_s))}
+        return {'team': team, 'rotations': rotations, 'setters': setters, 'own': own}
 
     # Attack codes that tell us a player's position (VM code names: "O" = opposite, "OH" = outside)
     POS_CODES = {
@@ -2926,7 +2941,7 @@ def main(raw_path, out_path):
                         'rcv': {'att': r['att'], 'in_sys': r['in_sys'], 'fbso_rallies': r['fbso_rallies'], 'fbso_kills': r['fbso_kills'],
                                 'by': {g: {k: b[k] for k in ('att', 'in_sys', 'fbso_kills')} for g, b in r['by'].items()}},
                         'set': {'att': se['att'], 'by_zone': {z: n for z, n in se['by_zone'].items() if n}}}
-        out = {'team': t, 'rotations': rots}
+        out = {'team': t, 'rotations': rots, 'own': st['own']}   # own = the same counts per player (scouting list)
         if with_setters:
             out['setters'] = {p: {'name': sv['name'], 'sets': sv['sets'], 'rot_count': sv['rot_count']} for p, sv in st['setters'].items()}
         return out
@@ -2938,6 +2953,7 @@ def main(raw_path, out_path):
         if opp == 'Unknown':
             continue
         opp_rotation_stats[opp] = compute_scout_rotation_stats(sess_list)
+        opp_rotation_stats[opp].pop('own')            # only needed per file (pf / pf_rz)
         opp_rotation_stats[opp]['setting'] = compute_scout_setting(sess_list)
         opp_rotation_stats[opp]['starts'] = compute_scout_starts(sess_list)
         opp_rotation_stats[opp]['starts']['pos'] = compute_scout_positions(sess_list)

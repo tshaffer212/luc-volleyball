@@ -323,6 +323,20 @@ starts and subs to PDF" (`exportScoutStartsPDF`); `_stStartsPdf(name)` = the pri
 Taken out of the Team report and its PDF the same day (user request): it lives only in this view.
 Backups: `archive/before-set-starts-tab-2026-12-29/`, `archive/before-team-report-starts-removed-2026-12-29/`.
 
+### Scouting list (Dec 29, 2026, user request)
+"Scouting list" picker in the scouting detail header (`slPicker()`, next to Matches): which opponent players are scouted, one
+list per opponent, everyone on it to start. Applies to all five views and their PDFs; Player scouting's own checklist offers
+only listed players and never changes the list. Coach dashboard only (`window.SCOUT_APP` never reads or shows it).
+- State `slOff[opp]` = jerseys taken OFF (so a new player in a new match is on the list), saved in localStorage
+  `luc_scouting_list_v1` = that browser only. Test with `slOk(name, pn)`; `slLimited(name)`; `slBanner()` = the note under the header.
+- Team totals count only listed players (user): attacks / sets -> the hitter; receives, SO%, FBSO% and the serve plan -> the
+  passer; "Where the pass went from each passing zone" -> the passer; Setter locations -> the setter; subs -> either player.
+  Starting rotations and set to set changes stay whole team (lineup facts) and say so on the card.
+- Team strip / rotation cards: `scAgg()` adds up `slPf()` = per-player counts `pf[..].own` / `pf_rz[..].own` (aggregate.py
+  `compute_scout_rotation_stats`: `a` [hitter, rot, att, k, e, bk], `r` [passer, rot, serve group, rcv, in system, first-ball
+  kills, sideouts], `s` [hitter, rot, category, sets]). All players summed = the whole-team counts exactly.
+Backup: `archive/before-scouting-list-2026-12-29/`.
+
 ### Scouting player tab ("Player scouting" view)
 The scouting detail has a "Team report | Player scouting" switch (`scoutView`, `setScoutView()`). Player
 scouting = a checklist of the opponent's players (`scoutPF.checked`), filters (rotation, set type, first ball /

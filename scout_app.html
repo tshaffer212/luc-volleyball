@@ -285,6 +285,11 @@
   #sc-files-wrap .pp-btn { margin-top:0; padding:7px 14px; font-size:14px; }
   #sc-files-panel { width:340px; max-height:460px; }
   #sc-files-panel .pp-row { padding-left:10px; }
+  #sl-wrap { position:relative; }
+  #sl-wrap .pp-btn { margin-top:0; padding:7px 14px; font-size:14px; }
+  #sl-panel { width:330px; left:auto; right:0; }
+  #sl-panel .pp-row { padding-left:10px; }
+  #sl-panel .sl-n { margin-left:auto; font-size:11px; color:var(--text-muted); white-space:nowrap; }
   #pl-sess-wrap { position:relative; }
   #pl-sess-wrap .pp-btn { margin-top:0; padding:4px 10px; font-size:12px; }
   #pl-sess-panel { width:300px; max-height:420px; }
@@ -7697,7 +7702,7 @@ function buildScoutStarts(name) {
       const v = c[k] || 0; const isTop = v && v === top;
       return `<td class="num" style="${isTop ? 'font-weight:700;background:var(--surface2)' : v ? '' : 'color:var(--text-dim)'}">${v ? `${pc(v, n)} <span style="color:var(--text-muted);font-weight:400">(${v})</span>` : '-'}</td>`; }).join('')}</tr>`;
   }).join('');
-  const startCard = card('Starting Rotation', 'Which rotation they start each set in. Most common start is shaded. Serving first / receiving first = who served the first point of the set.' + (scRZ() ? ' (Set starts, so the Red zone filter does not apply here.)' : ''),
+  const startCard = card('Starting Rotation', `Which rotation they start each set in. Most common start is shaded. Serving first / receiving first = who served the first point of the set.${slLimited(name) ? ' Whole team, not limited to the scouting list.' : ''}` + (scRZ() ? ' (Set starts, so the Red zone filter does not apply here.)' : ''),
     T(`<tr><th ${H}></th><th class="num" ${H}>Sets</th>${[1, 2, 3, 4, 5, 6].map(k => `<th class="num" ${H}>Rotation ${k}</th>`).join('')}</tr>`, startRows));
 
   // 2) Next set after a lost / won set
@@ -7728,7 +7733,7 @@ function buildScoutStarts(name) {
       if (o.length || i.length) lineupChanged++;
       o.forEach(p => { outs[p] = (outs[p] || 0) + 1; }); i.forEach(p => { ins[p] = (ins[p] || 0) + 1; });
     });
-    const top3 = obj => Object.entries(obj).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([p, c]) => `${nmP(p)} (${c} of ${n})`).join('<br>') || '-';
+    const top3 = obj => Object.entries(obj).filter(([p]) => slOk(name, p)).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([p, c]) => `${nmP(p)} (${c} of ${n})`).join('<br>') || '-';
     return { n, knownN: known.length, same, topMove, lineupChanged, ins: top3(ins), outs: top3(outs) };
   };
   const L = after(0), W = after(1);
@@ -7742,7 +7747,7 @@ function buildScoutStarts(name) {
     ['Most often brought in', o => o.ins],
     ['Most often taken out', o => o.outs],
   ].map(([lbl, f]) => `<tr><td style="font-weight:600;white-space:nowrap;vertical-align:top">${lbl}</td>${cell(L, f)}${cell(W, f)}</tr>`).join('');
-  const changeCard = card('Next Set: After Losing vs After Winning a Set', 'Compares each set with the one before it in the same match. Only a true switch counts: serving first in Rotation 1 and then receiving first in Rotation 6 keeps the same first server (they side out into Rotation 1), and starting in the same rotation is not a switch either. Starting six = the six players on court for the first serve (libero not included).' + (scRZ() ? ' (Set to set, so the Red zone filter does not apply here.)' : ''),
+  const changeCard = card('Next Set: After Losing vs After Winning a Set', 'Compares each set with the one before it in the same match. Only a true switch counts: serving first in Rotation 1 and then receiving first in Rotation 6 keeps the same first server (they side out into Rotation 1), and starting in the same rotation is not a switch either. Starting six = the six players on court for the first serve (libero not included).' + (slLimited(name) ? ' Whole team, except the players brought in and taken out, which show only the scouting list.' : '') + (scRZ() ? ' (Set to set, so the Red zone filter does not apply here.)' : ''),
     T(`<tr><th ${H}></th><th ${H}>After losing a set</th><th ${H}>After winning a set</th></tr>`, changeRows));
 
   // 3) In-set substitutions
@@ -7766,7 +7771,8 @@ function buildScoutStarts(name) {
     });
   });
   const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0;
-  const subRows = Object.values(g).sort((x, y) => y.n - x.n).slice(0, 12).map(o => {
+  const lim = slLimited(name), G = Object.values(g).filter(o => slOk(name, o.out) || slOk(name, o.in));
+  const subRows = G.sort((x, y) => y.n - x.n).slice(0, 12).map(o => {
     const when = o.trail > o.lead && o.trail > o.tie ? 'Mostly when trailing' : o.lead > o.trail && o.lead > o.tie ? 'Mostly when leading' : o.tie > o.trail && o.tie > o.lead ? 'Mostly when tied' : 'Mixed';
     const po = pos[o.out], pi = pos[o.in], W = x => POS_WORD[x] || 'player';
     const type = pi === 'Serve' ? `Serving sub for the ${W(po)}`
@@ -7781,8 +7787,8 @@ function buildScoutStarts(name) {
       : 'Stays in';
     return `<tr><td style="white-space:nowrap">${nmP(o.out)}</td><td style="white-space:nowrap">${nmP(o.in)}</td><td class="num">${o.n}</td><td>${when} <span style="color:var(--text-muted)">(${o.trail} trailing, ${o.tie} tied, ${o.lead} leading)</span></td><td class="num">${avg(o.score)}</td><td>${type}</td><td>${backTxt}</td></tr>`;
   }).join('');
-  const subCard = card('Substitutions During a Set', `${subs.length - folded} substitutions in ${sets.length} sets${folded ? ` (plus ${folded} times the same player came straight back in, shown in the last column)` : ''}. "Around point" = average total points played when the sub was made. Positions are a best guess from what each player does in these files: OH outside, MB middle, OPP opposite, S setter, L libero, DS defensive specialist, Serve sub = mostly comes in to serve.`,
-    subRows ? T(`<tr><th ${H}>Player out</th><th ${H}>Player in</th><th class="num" ${H}>Times</th><th ${H}>Score at the time</th><th class="num" ${H}>Around point</th><th ${H}>Type</th><th ${H}>Comes back</th></tr>`, subRows) : '<div class="empty">No substitutions found.</div>');
+  const subCard = card('Substitutions During a Set', `${lim ? `${G.reduce((t, o) => t + o.n, 0)} of their ` : ''}${subs.length - folded} substitutions in ${sets.length} sets${lim ? ' had a player on the scouting list' : ''}${folded ? ` (plus ${folded} times the same player came straight back in, shown in the last column)` : ''}. "Around point" = average total points played when the sub was made. Positions are a best guess from what each player does in these files: OH outside, MB middle, OPP opposite, S setter, L libero, DS defensive specialist, Serve sub = mostly comes in to serve.`,
+    subRows ? T(`<tr><th ${H}>Player out</th><th ${H}>Player in</th><th class="num" ${H}>Times</th><th ${H}>Score at the time</th><th class="num" ${H}>Around point</th><th ${H}>Type</th><th ${H}>Comes back</th></tr>`, subRows) : `<div class="empty">No substitutions found${lim ? ' for players on the scouting list' : ''}.</div>`);
 
   return startCard + changeCard + subCard;
 }
@@ -7866,11 +7872,94 @@ function scFilesPicker(name) {
   return `<div id="sc-files-wrap"><button id="sc-files-btn" class="pp-btn${scFiles ? ' pp-active' : ''}" onclick="scFilesToggle(event)" title="Choose which matches are included in every section below and in the PDFs">${scFilesLabel(name)}</button>`
     + `<div id="sc-files-panel" class="pp-panel" style="display:${scFilesOpen ? 'block' : 'none'}"><div class="pp-top"><button onclick="scFilesAll()">All</button><button onclick="scFilesNone()">None</button></div>${body || '<div class="pp-empty">No matches in this season.</div>'}</div></div>`;
 }
+// -- Scouting list: which opponent players are scouted (one list per opponent, used by every scouting view) ------
+// Stored as the players taken OFF the list, so a player who first shows up in a new match is on it until he is
+// unticked. Kept in this browser only (localStorage). Limits who is listed / charted / exported AND what the team, rotation and set
+// totals count (user, Dec 29, 2026): attacks and sets count for the hitter, receives / SO% / FBSO% for the passer, setter
+// locations for the setter. Lineup facts (starting rotations, set to set) stay whole team and say so. Coach dashboard only: the player portal (SCOUT_APP) never reads or shows it.
+const SL_KEY = 'luc_scouting_list_v1';
+let slOff = {}, slOpen = false, slScroll = 0, slSaved = true;
+const slUni = {};
+if (!window.SCOUT_APP) try { const o = JSON.parse(localStorage.getItem(SL_KEY) || '{}'); if (o && typeof o === 'object' && !Array.isArray(o)) slOff = o; } catch (e) { slSaved = false; }
+function slAll(name) {               // everyone with a touch in any of this opponent's matches
+  if (slUni[name]) return slUni[name];
+  const rs = DATA.opp_rotation_stats?.[name], P = rs?.players;
+  return slUni[name] = P ? spPlayerList({ atk: P.atk, srv: P.srv, oth: P.oth, names: rs.setting?.names || {}, pos: rs.starts?.pos || {} }) : [];
+}
+function slOk(name, pn) { return window.SCOUT_APP || !Array.isArray(slOff[name]) || (!!pn && !slOff[name].includes(String(pn))); }
+function slOn(name) { return slAll(name).filter(p => slOk(name, p.pn)); }
+function slLimited(name) { return slOn(name).length < slAll(name).length; }
+function slLabel(name) {
+  const n = slAll(name).length, k = slOn(name).length;
+  return k === n ? `All players (${n})` : k ? `${k} of ${n} players` : 'No players selected';
+}
+function _slApply(off) {
+  const name = selectedOpp; if (!name) return;
+  const p = document.getElementById('sl-panel'); if (p) slScroll = p.scrollTop;
+  if (off.length) slOff[name] = off; else delete slOff[name];
+  try { localStorage.setItem(SL_KEY, JSON.stringify(slOff)); slSaved = true; } catch (e) { slSaved = false; }
+  slOpen = true;
+  renderScoutDetail(name);
+  const q = document.getElementById('sl-panel'); if (q) q.scrollTop = slScroll;
+}
+function slEveryone() { _slApply([]); }
+function slNone() { _slApply(slAll(selectedOpp).map(p => p.pn)); }
+function slOne(pn, on) { const off = (slOff[selectedOpp] || []).filter(x => x !== pn); if (!on) off.push(pn); _slApply(off); }
+function slToggle(ev) {
+  ev?.stopPropagation();
+  slOpen = !slOpen;
+  const p = document.getElementById('sl-panel'); if (p) p.style.display = slOpen ? 'block' : 'none';
+}
+document.addEventListener('click', e => {
+  const w = document.getElementById('sl-wrap'), p = document.getElementById('sl-panel');
+  if (slOpen && p && w && !w.contains(e.target)) { slOpen = false; p.style.display = 'none'; }
+});
+function slPicker(name) {
+  const L = slAll(name); if (window.SCOUT_APP || !L.length) return '';
+  const rows = L.map(p => `<label class="pp-row"><input type="checkbox" ${slOk(name, p.pn) ? 'checked' : ''} onchange="slOne('${p.pn}', this.checked)"> <span>#${p.pn} ${p.name}${p.pos ? ` <span style="font-size:10px;font-weight:700;color:var(--text-muted)">${POS_TAG_SC[p.pos] || p.pos}</span>` : ''}</span><span class="sl-n">${spTouches(p)}</span></label>`).join('');
+  return `<span style="font-size:13px;color:var(--text-muted)">Scouting list</span><div id="sl-wrap"><button id="sl-btn" class="pp-btn${slLimited(name) ? ' pp-active' : ''}" onclick="slToggle(event)" title="Choose which players are scouted in every tab below and in the PDFs">${slLabel(name)}</button>`
+    + `<div id="sl-panel" class="pp-panel" style="display:${slOpen ? 'block' : 'none'}"><div class="pp-top"><button onclick="slEveryone()">All</button><button onclick="slNone()">None</button></div>${rows}</div></div>`;
+}
+// What the numbers in the view on screen count when the list is limited
+const SL_VIEW_NOTE = {
+  team: 'Every number below counts only them. Attacks and sets count when one of them hit the ball (from any setter). Receiving, SO% and FBSO% count the rallies where one of them passed the serve.',
+  players: 'Only they can be picked below. Checking fewer here does not change the list.',
+  setmap: 'Counts sets made by the setters on the list, to any hitter.',
+  serve: 'Every number below counts only serves they passed, so a weaker passer who is off the list will not show up as a target.',
+  starts: 'Substitutions count only if one of the two players is on the list. Starting rotations and set to set changes are whole team, because they describe the full lineup.',
+};
+function slBanner(name) {
+  if (!slLimited(name)) return '';
+  const on = slOn(name);
+  return `<div id="sl-banner" style="margin:-6px 0 16px;padding:10px 14px;border-left:4px solid var(--text);background:var(--surface2);font-size:14px"><b>Scouting list: ${slLabel(name)}</b>${on.length ? ' - ' + on.map(p => `#${p.pn} ${svpLast(p.name)}`).join(', ') : ''}<div style="font-size:13px;color:var(--text-muted);margin-top:3px">${SL_VIEW_NOTE[scoutView] || ''}${slSaved ? '' : ' This browser is not letting the page save the list, so it will reset when the page closes.'}</div></div>`;
+}
+function slPdfLine(name) {           // PDF filter line, only when the list is limited
+  return slLimited(name) ? `<span><b>Scouting list:</b> ${slOn(name).map(p => `#${p.pn} ${svpLast(p.name)}`).join(', ') || 'no players'} (numbers count only them${scoutView === 'starts' ? '; starting rotations and set to set are whole team' : ''})</span>` : '';
+}
+
 // Team strip / rotation cards / setters for the matches in view (precomputed totals when nothing is filtered)
+// One file's counts (opp_rotation_stats[opp].pf / pf_rz) for the players on the scouting list only, same shape as the
+// whole-team counts. own = {a: [hitter, rot, att, k, e, bk], r: [passer, rot, spin|float|'', rcv, in system, first-ball
+// kills, sideouts], s: [hitter, rot, Left / Quick / ..., sets]} (aggregate.py compute_scout_rotation_stats)
+function slPf(name, f) {
+  if (!f?.own) return f;
+  const team = { att: 0, k: 0, e: 0, bk: 0, so_rallies: 0, so_kills: 0, fbso_rallies: 0, fbso_kills: 0, rcv_att: 0, rcv_in_sys: 0, by: {} }, rotations = {};
+  const rot = r => r ? rotations[r] || (rotations[r] = { atk: { att: 0, k: 0, e: 0, bk: 0, by_zone: {} }, rcv: { att: 0, in_sys: 0, fbso_rallies: 0, fbso_kills: 0, by: {} }, set: { att: 0, by_zone: {} } }) : null;
+  const inc = (o, v) => { if (o) for (const k in v) o[k] = (o[k] || 0) + v[k]; };
+  f.own.a.forEach(([p, r, att, k, e, bk]) => { if (!slOk(name, p)) return; const v = { att, k, e, bk }; inc(team, v); inc(rot(r)?.atk, v); });
+  f.own.r.forEach(([p, r, g, n, sys, fb, so]) => {
+    if (!slOk(name, p)) return;
+    const v = { rcv_att: n, rcv_in_sys: sys, fbso_rallies: n, fbso_kills: fb, so_rallies: n, so_kills: so }, D = rot(r)?.rcv;
+    inc(team, v); if (g) inc(team.by[g] = team.by[g] || {}, v);
+    inc(D, { att: n, in_sys: sys, fbso_rallies: n, fbso_kills: fb }); if (D && g) inc(D.by[g] = D.by[g] || {}, { att: n, in_sys: sys, fbso_kills: fb });
+  });
+  f.own.s.forEach(([p, r, c, n]) => { if (!slOk(name, p)) return; const D = rot(r)?.set; if (D) { D.att += n; D.by_zone[c] = (D.by_zone[c] || 0) + n; } });
+  return { team, rotations };
+}
 function scAgg(name) {
   const rs = DATA.opp_rotation_stats?.[name] || {}, rz = scRZ();
-  const pf = rz ? rs.pf_rz : rs.pf;
-  if (!scFiltered() || !pf) return { team: (rz ? rs.rz?.team : rs.team) || null, rotations: (rz ? rs.rz?.rotations : rs.rotations) || {}, setters: rs.setters || {} };
+  const lim = slLimited(name), pf = lim ? (rz ? rs.pf_rz : rs.pf)?.map(f => slPf(name, f)) : rz ? rs.pf_rz : rs.pf;
+  if ((!scFiltered() && !lim) || !pf) return { team: (rz ? rs.rz?.team : rs.team) || null, rotations: (rz ? rs.rz?.rotations : rs.rotations) || {}, setters: rs.setters || {} };
   const files = rs.setting?.files || [];
   const r1 = x => Math.round(x * 10) / 10, r3 = x => Math.round(x * 1000) / 1000;
   const T = { att: 0, k: 0, e: 0, bk: 0, so_rallies: 0, so_kills: 0, fbso_rallies: 0, fbso_kills: 0, rcv_att: 0, rcv_in_sys: 0 };
@@ -8167,18 +8256,20 @@ function spPlayerList(B) {
     .sort((a, b) => (SP_POS_ORDER.indexOf(a.pos) + 1 || 99) - (SP_POS_ORDER.indexOf(b.pos) + 1 || 99) || (b.atk + b.srv) - (a.atk + a.srv));
 }
 
+function spTouches(p) { return [p.atk ? p.atk + ' att' : '', p.srv ? p.srv + ' srv' : '', p.rcv ? p.rcv + ' pass' : ''].filter(Boolean).join(', ') || (p.dig ? p.dig + ' dig' + (p.dig === 1 ? '' : 's') : 'other touches only'); }
+function spListed(name, B) { return spPlayerList(B).filter(p => slOk(name, p.pn)); }   // players on the scouting list
 function buildScoutPlayers(name) {
   const B = spBase(name);
   if (!B) return '<div class="empty">No player data for this opponent.</div>';
   if (scoutPF.opp !== name) scoutPF = { opp: name, checked: [], rot: 'all', set: 'all', ph: 'all', st: 'all' };
-  const list = spPlayerList(B);
+  const list = spListed(name, B);
   const F = scoutPF;
   const sel = (k, opts) => `<select onchange="setSPF('${k}',this.value)" style="font-size:14px;padding:6px 10px">${opts.map(([v, l]) => `<option value="${v}" ${String(F[k]) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   const lab = t => `<div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">${t}</div>`;
   const checklist = list.map(p => `<label style="display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--border);border-radius:5px;cursor:pointer;background:${F.checked.includes(p.pn) ? 'var(--surface2)' : 'transparent'}">
       <input type="checkbox" ${F.checked.includes(p.pn) ? 'checked' : ''} onchange="spToggle('${p.pn}', this.checked)">
       <span style="font-weight:600">#${p.pn} ${p.name}</span>${p.pos ? `<span style="font-size:10px;font-weight:700;color:var(--text-muted);border:1px solid var(--border);border-radius:3px;padding:0 4px">${POS_TAG_SC[p.pos] || p.pos}</span>` : ''}
-      <span style="margin-left:auto;font-size:12px;color:var(--text-muted);white-space:nowrap">${[p.atk ? p.atk + ' att' : '', p.srv ? p.srv + ' srv' : '', p.rcv ? p.rcv + ' pass' : ''].filter(Boolean).join(', ') || (p.dig ? p.dig + ' dig' + (p.dig === 1 ? '' : 's') : 'other touches only')}</span></label>`).join('');
+      <span style="margin-left:auto;font-size:12px;color:var(--text-muted);white-space:nowrap">${spTouches(p)}</span></label>`).join('');
   const checked = F.checked.filter(pn => list.some(p => p.pn === pn));
   return `
     <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px;margin-bottom:8px">
@@ -8188,7 +8279,7 @@ function buildScoutPlayers(name) {
         <button class="scout-back" onclick="exportScoutPlayersPDF()" ${checked.length ? '' : 'disabled style="opacity:.5;cursor:default"'}>Export checked to PDF (2 per page)</button>
       </div>
     </div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:6px;margin-bottom:14px">${checklist || '<div class="empty">No players in these files.</div>'}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:6px;margin-bottom:14px">${checklist || `<div class="empty">${slLimited(name) ? 'Nobody on the scouting list played in these files.' : 'No players in these files.'}</div>`}</div>
     <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px;padding:14px 16px;background:var(--surface2);border-radius:8px">
       <div>${lab('Rotation')}${sel('rot', [['all', 'All rotations'], ...[1, 2, 3, 4, 5, 6].map(r => [r, 'Rotation ' + r])])}</div>
       <div>${lab('Set type')}${sel('set', [['all', 'All set types'], ...[...VALID_COMBOS].map(c => [c, c + ' ' + (COMBO_NAMES[c] || '')]), ['Other', 'Other codes']])}</div>
@@ -8210,7 +8301,7 @@ function spToggle(pn, on) {
   spRefresh();
 }
 function spAll(on) {
-  scoutPF.checked = on ? spPlayerList(spBase(scoutPF.opp)).map(p => p.pn) : [];
+  scoutPF.checked = on ? spListed(scoutPF.opp, spBase(scoutPF.opp)).map(p => p.pn) : [];
   spRefresh();
 }
 function setSPF(k, v) { scoutPF[k] = v; spRefresh(); }
@@ -8234,7 +8325,7 @@ function _spPdfBlock(name, B, pn) {
 }
 function exportScoutPlayersPDF() {
   const name = scoutPF.opp; const B = spBase(name); if (!B) return;
-  const list = spPlayerList(B).map(p => p.pn);
+  const list = spListed(name, B).map(p => p.pn);
   const pns = scoutPF.checked.filter(pn => list.includes(pn));
   if (!pns.length) return;
   const season = document.getElementById('scout-season-filter')?.value || 'all';
@@ -8306,11 +8397,11 @@ function smPassOk(ph, p) {
   if (p === 'insys') return ph === '#' || ph === '+';
   return ph === p;
 }
-function smBase(name) {
+function smBase(name, everyone) {   // rows = sets by setters on the scouting list (everyone = ignore the list)
   const st = DATA.opp_rotation_stats?.[name]?.setting;
   if (!st || !st.sets?.length) return null;
   const season = document.getElementById('scout-season-filter')?.value || 'all';
-  const rows = st.sets.filter(r => scFileOk(r[0], st.files) && (!scRZ() || r[13]));
+  const rows = st.sets.filter(r => scFileOk(r[0], st.files) && (!scRZ() || r[13]) && (everyone || slOk(name, r[2])));
   const cnt = {}; rows.forEach(r => { if (r[2]) cnt[r[2]] = (cnt[r[2]] || 0) + 1; });
   const setters = Object.entries(cnt).sort((a, b) => b[1] - a[1]);
   return { st, rows, setters, names: st.names || {} };
@@ -8362,7 +8453,7 @@ function smSummary(rows) {
 
 function smGroups(B) {
   if (scoutMap.mode === 'team')               // every set the team made, whoever set it
-    return [{ title: 'Whole team - all setters combined', rows: smFilter(B.rows, null) }];
+    return [{ title: slLimited(scoutMap.opp) ? 'All setters on the scouting list' : 'Whole team - all setters combined', rows: smFilter(B.rows, null) }];
   const chosen = scoutMap.setters.filter(s => B.setters.some(([p]) => p === s));
   if (!chosen.length) return [];
   const nm = p => `#${p} ${B.names[p] || ''}`.trim();
@@ -8380,8 +8471,8 @@ function buildScoutSetterMap(name) {
   const B = smBase(name);
   if (!B) return '<div class="empty">No set data for this opponent.</div>';
   if (scoutMap.opp !== name) {
-    const top = B.setters[0]?.[1] || 0;
-    scoutMap = { opp: name, setters: B.setters.filter(([, c]) => c >= Math.max(10, 0.3 * top)).map(([p]) => p), mode: 'each', rot: 'all', pass: 'all' };
+    const every = smBase(name, true).setters, top = every[0]?.[1] || 0;
+    scoutMap = { opp: name, setters: every.filter(([, c]) => c >= Math.max(10, 0.3 * top)).map(([p]) => p), mode: 'each', rot: 'all', pass: 'all' };
   }
   const F = scoutMap;
   const lab = t => `<div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">${t}</div>`;
@@ -8399,15 +8490,15 @@ function buildScoutSetterMap(name) {
   return `
     <div style="font-size:13px;color:var(--text-muted);margin-bottom:10px">Where their setter set the ball from, and where he sent it from each spot. Each box is one zone of their court (numbered like the DVW files); the darker the box, the more often he sets from there. Bars = share of his sets from that zone that went Left, Quick, Right, D-ball, BIC or were a setter dump.</div>
     <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px;padding:14px 16px;background:var(--surface2);border-radius:8px">
-      <div>${lab('Setters')}<div style="display:flex;gap:6px;flex-wrap:wrap">${setterBoxes}</div></div>
-      <div>${lab('Show')}<div style="display:flex;gap:5px">${chip('mode', 'each', 'Each setter')}${chip('mode', 'combined', 'Checked setters combined')}${chip('mode', 'team', 'Whole team (all setters)')}</div></div>
+      <div>${lab('Setters')}<div style="display:flex;gap:6px;flex-wrap:wrap">${setterBoxes || (slLimited(name) ? '<span style="font-size:13px;color:var(--text-muted)">No setter on the scouting list</span>' : '')}</div></div>
+      <div>${lab('Show')}<div style="display:flex;gap:5px">${chip('mode', 'each', 'Each setter')}${chip('mode', 'combined', 'Checked setters combined')}${chip('mode', 'team', slLimited(name) ? 'All setters on the list' : 'Whole team (all setters)')}</div></div>
       <div>${lab('Rotation')}<select onchange="setSM('rot',this.value)" style="font-size:14px;padding:6px 10px">${[['all', 'All rotations'], ...[1, 2, 3, 4, 5, 6].map(r => [r, 'Rotation ' + r])].map(([v, l]) => `<option value="${v}" ${String(F.rot) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div>${lab('Pass before the set')}<div style="display:flex;gap:5px;flex-wrap:wrap">${SC_PASS.map(([v, l]) => chip('pass', v, l)).join('')}</div></div>
       <div style="margin-left:auto"><button class="scout-back" onclick="exportSetterMapPDF()" ${groups.length ? '' : 'disabled style="opacity:.5;cursor:default"'}>Export to PDF (1 page per map)</button></div>
     </div>
     ${scColorKey()}
-    ${F.mode === 'team' ? '<div style="font-size:12px;color:var(--text-muted);margin:-4px 0 10px">Whole team: every set they made, by any setter (the setter checklist is ignored).</div>' : ''}
-    ${maps || '<div class="empty" style="padding:30px 0">Check at least one setter.</div>'}`;
+    ${F.mode === 'team' && !slLimited(name) ? '<div style="font-size:12px;color:var(--text-muted);margin:-4px 0 10px">Whole team: every set they made, by any setter (the setter checklist is ignored).</div>' : ''}
+    ${maps || `<div class="empty" style="padding:30px 0">${slLimited(name) && !setterBoxes ? 'Add a setter to the scouting list to see his map.' : 'Check at least one setter.'}</div>`}`;
 }
 
 function smRefresh() {
@@ -8467,7 +8558,7 @@ function svpData(name) {
   const rs = DATA.opp_rotation_stats?.[name]; const P = rs?.players; if (!P) return null;
   const files = rs.setting?.files || [], names = rs.setting?.names || {}, pos = rs.starts?.pos || {};
   const rz = scRZ();
-  const R = (P.oth || []).filter(r => r[3] === 'R' && scFileOk(r[0], files) && (!rz || r[8]));
+  const R = (P.oth || []).filter(r => r[3] === 'R' && scFileOk(r[0], files) && (!rz || r[8]) && slOk(name, r[1]));
   if (!R.length) return { R, empty: true };
   const tf = R.filter(r => r[6] === '#').length / R.length;
   const team = { all: svpStats(R, tf), spin: svpStats(R.filter(r => svpGroup(r[7]) === 'spin'), tf), float: svpStats(R.filter(r => svpGroup(r[7]) === 'float'), tf) };
@@ -8546,8 +8637,8 @@ function svpServerChart(O, c) {
 function svpParts(name, c) {       // c = compact (one-page PDF): shorter strip and charts, the rotation cards get the room
   const D = svpData(name);
   if (!D) return { empty: '<div class="empty">No serve-receive data for this opponent.</div>' };
-  if (D.empty) return { empty: '<div class="empty">No passes with these filters.</div>' };
-  const T = D.team, F = T.float, Sp = T.spin;
+  if (D.empty) return { empty: `<div class="empty">No passes${slLimited(name) ? ' by players on the scouting list' : ''} with these filters.</div>` };
+  const T = D.team, F = T.float, Sp = T.spin, lim = slLimited(name);
   const tile = (l, v, s, i) => `<div style="flex:1;min-width:170px;padding:${c ? '7px 12px' : '14px 16px'};background:var(--surface);${i ? 'border-left:1px solid var(--border);' : ''}"><div style="font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--text-muted)">${l}</div><div style="font-family:var(--serif);font-size:${c ? 20 : 28}px;font-weight:700;line-height:1.1;margin-top:${c ? 2 : 4}px">${v}</div><div style="font-size:${c ? 11 : 12}px;color:var(--text-muted);margin-top:${c ? 2 : 4}px">${s}</div></div>`;
   const st = (s, lbl) => s ? `${s.fbso}% first-ball sideout, ${s.ins}% in system, ${s.ace}% aces (${s.n} ${lbl})` : 'no passes';
   const lead = Sp && F ? (Sp.score <= F.score ? 'Lead with jump spin' : 'Lead with float') : Sp ? 'Jump spin only so far' : 'Float only so far';
@@ -8559,7 +8650,7 @@ function svpParts(name, c) {       // c = compact (one-page PDF): shorter strip 
   const sec = (t, sub) => `<div style="font-family:var(--serif);font-size:18px;font-weight:700;margin:6px 0 2px">${t}</div><div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">${sub}</div>`;
   const leg = items => `<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text-muted);margin-bottom:6px">${items.map(([c, l, dash]) => `<span><span style="display:inline-block;width:11px;height:11px;vertical-align:-1px;margin-right:4px;${dash ? 'border-left:2px dashed #1c1b19' : 'background:' + c}"></span>${l}</span>`).join('')}</div>`;
   const who = `<div>${sec('Who to serve', "Their first-ball sideout after each passer's pass, by serve type (lower = better target); (serves, pass avg)")}`
-    + leg([[MAROON, 'vs jump spin'], [SVP_FLOAT, 'vs float'], ['', 'team average', true]]) + (D.passers.length ? svpPasserChart(D, c) : '<div class="empty">No passer with 10+ passes.</div>') + '</div>';
+    + leg([[MAROON, 'vs jump spin'], [SVP_FLOAT, 'vs float'], ['', lim ? 'average of the scouting list' : 'team average', true]]) + (D.passers.length ? svpPasserChart(D, c) : `<div class="empty">No passer${lim ? ' on the scouting list' : ''} with 10+ passes.</div>`) + '</div>';
   const ours = D.ours && D.ours.list.length ? `<div>${sec('Our servers', `${D.ours.season}, 15+ serves of that type`)}` + leg([['#1c1b19', 'ace %'], ['#d9a7a1', 'error %']]) + svpServerChart(D.ours, c) + '</div>' : '';
   const best = g => D.ours ? D.ours.list.filter(s => s.type === g).slice(0, 2).map(s => `#${s.pn} ${svpLast(s.name)} (${s.ace.toFixed(1)}% / ${s.err.toFixed(1)}%)`).join(', ') : '';
   const card = r => {
@@ -8571,14 +8662,14 @@ function svpParts(name, c) {       // c = compact (one-page PDF): shorter strip 
         <div style="font-family:var(--serif);font-size:17px;font-weight:700;margin:6px 0 2px;line-height:1.2">#${t.pn} ${t.name || ''}</div>
         <div style="font-size:12px;color:var(--text-muted);line-height:1.55">${t.pos ? t.pos + ', ' : ''}zone ${t.zone || '-'}<br><b style="color:var(--text)">${t.avg.toFixed(2)}</b> pass avg, <b style="color:var(--text)">${t.fbso}%</b> sideout, <b style="color:var(--text)">${t.ace}%</b> aces<br>${t.n} serves${t.n < 10 ? ' <span style="color:#8a5a00;font-weight:600;font-size:11px">small sample</span>' : ''}</div>
         ${best(t.g) ? `<div style="font-size:12px;color:var(--text-muted);margin-top:6px">Best ${fl ? 'float' : 'spin'} servers: ${best(t.g)}</div>` : ''}</div></div>`
-      : `<div class="empty" style="margin-top:8px">Fewer than 5 serves to any passer in this rotation.</div>`;
+      : `<div class="empty" style="margin-top:8px">Fewer than 5 serves to any passer${lim ? ' on the scouting list' : ''} in this rotation.</div>`;
     const lines = [r.alt ? `<div style="font-size:12px;color:var(--text-muted);border-top:1px solid var(--rule);margin-top:8px;padding-top:6px">Backup: <b style="color:var(--text)">${one(r.alt)}</b></div>` : '',
                    r.avoid ? `<div style="font-size:12px;color:var(--text-muted);border-top:1px solid var(--rule);margin-top:6px;padding-top:6px">Avoid: <b style="color:var(--text)">${one(r.avoid)}</b></div>` : ''].join('');
     return `<div style="background:var(--surface);border:1px solid var(--border);padding:12px 14px;min-width:0">${head}${body}<div style="display:flex;gap:6px;margin-top:8px">${box('vs spin', r.spin)}${box('vs float', r.float)}${box('pass avg', r.all, 'avg')}</div>${lines}</div>`;
   };
   const cards = `${sec('Rotation by rotation', "Their court seen from our side, net at the bottom. Darker zone = they side out less after passing there (% sideout, passes). Outlined zone + arrow = target.")}`
     + `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">${D.rots.map(card).join('')}</div>`;
-  const note = `<div style="font-size:12px;color:var(--text-muted);margin-top:14px;line-height:1.55">How the target is picked: for every passer and serve type in that rotation (5+ serves), how often they side out on the first ball after his pass, pulled toward the team rate when there are few serves, plus how often his pass is an error (an ace for us). The zone is where that passer passed worst (3+ passes). Pass average is shown, but sideout decides. Uses the Season, Matches and Situation filters.</div>`;
+  const note = `<div style="font-size:12px;color:var(--text-muted);margin-top:14px;line-height:1.55">How the target is picked: for every passer and serve type in that rotation (5+ serves), how often they side out on the first ball after his pass, pulled toward the ${lim ? 'average' : 'team rate'} when there are few serves, plus how often his pass is an error (an ace for us). The zone is where that passer passed worst (3+ passes). Pass average is shown, but sideout decides. Uses the Season, Matches and Situation filters.${lim ? ' Counts only serves passed by players on the scouting list.' : ''}</div>`;
   return { strip, who, ours, cards, note };
 }
 function buildScoutServePlan(name) {
@@ -8593,7 +8684,7 @@ function exportServePlanPDF() {
   const p = svpParts(name, true); if (p.empty) return;
   const season = scSeason();
   const filters = `<span><b>Opponent:</b> ${name}</span><span><b>Season:</b> ${season === 'all' ? 'All seasons' : season}</span>`
-    + `<span><b>Matches:</b> ${scFiles ? scFileList(name).filter(f => scFiles.has(f.fi)).map(scFileLabel).join(', ') : 'all'}</span>`
+    + `<span><b>Matches:</b> ${scFiles ? scFileList(name).filter(f => scFiles.has(f.fi)).map(scFileLabel).join(', ') : 'all'}</span>` + slPdfLine(name)
     + `<span><b>Situation:</b> ${scRZ() ? 'red zone only' : 'all rallies'}</span>`;
   const sections = [
     // one portrait page: strip, the two charts side by side, then the six rotation cards three across
@@ -8623,7 +8714,7 @@ function exportScoutStartsPDF() {
   const name = selectedOpp; if (!name) return;
   const season = scSeason();
   const filters = `<span><b>Opponent:</b> ${name}</span><span><b>Season:</b> ${season === 'all' ? 'All seasons' : season}</span>`
-    + `<span><b>Matches:</b> ${scFiles ? scFileList(name).filter(f => scFiles.has(f.fi)).map(scFileLabel).join(', ') : 'all'}</span>`
+    + `<span><b>Matches:</b> ${scFiles ? scFileList(name).filter(f => scFiles.has(f.fi)).map(scFileLabel).join(', ') : 'all'}</span>` + slPdfLine(name)
     + `<span><b>Situation:</b> ${scRZ() ? 'red zone only (substitutions; set starts use every set)' : 'all rallies'}</span>`;
   const sections = [{ title: `${name} - Set starts and substitutions`, html: _stStartsPdf(name) }];
   sections.docTitle = `${name} - Set starts and substitutions`;
@@ -8669,8 +8760,8 @@ function exportScoutTeamPDF() {
   const by = team.by || {};
   const sv = (k) => `vs Spin ${by.spin?.[k] ?? '-'}%, vs Float ${by.float?.[k] ?? '-'}%`;
   const tile = (t, val, sub) => `<div class="card-sm"><div class="card-title">${t}</div><div class="stat-val">${val}</div><div class="stat-lbl">${sub || '&nbsp;'}</div></div>`;
-  const kpi = team.att !== undefined ? tile('Sideout % (total)', team.so_pct + '%', sv('so_pct')) + tile('First-ball sideout % (total)', team.fbso_pct + '%', sv('fbso_pct'))
-    + tile('Kill %', team.k_pct + '%', '') + tile('Attack eff', fmtEff3(team.eff), '(K - E - BLK) / ATT') + tile('In-system receive (total)', team.in_sys_pct + '%', sv('in_sys_pct')) : '';
+  const kpi = team.att !== undefined ? tile('Sideout % (total)', team.so_rallies ? team.so_pct + '%' : '-', sv('so_pct')) + tile('First-ball sideout % (total)', team.fbso_rallies ? team.fbso_pct + '%' : '-', sv('fbso_pct'))
+    + tile('Kill %', team.att ? team.k_pct + '%' : '-', '') + tile('Attack eff', team.att ? fmtEff3(team.eff) : '-', '(K - E - BLK) / ATT') + tile('In-system receive (total)', team.rcv_att ? team.in_sys_pct + '%' : '-', sv('in_sys_pct')) : '';
 
   // Setting breakdown as shown on the page (current filters), split into setting / passing parts
   const parts = buildScoutSetting(name, true);
@@ -8691,7 +8782,7 @@ function exportScoutTeamPDF() {
   const passLbl = (SC_PASS.find(p => p[0] === scoutF.pass) || [])[1] || 'All sets';
   const setterLbl = scoutF.setter === 'all' ? 'All setters' : `#${scoutF.setter} ${rs.setting?.names?.[scoutF.setter] || ''}`;
   const filters = `<span><b>Opponent:</b> ${name}</span><span><b>Season:</b> ${season === 'all' ? 'All seasons' : season}</span>${scRZ() ? '<span><b>Situation:</b> RED ZONE ONLY (leader at 20+, 10+ in set 5, within 3)</span>' : ''}<span><b>Matches:</b> ${scFiltered() ? scFileList(name).filter(f => !scFiles || scFiles.has(f.fi)).map(scFileLabel).join(', ') : 'all ' + os.files}</span>`
-    + `<span><b>Setting breakdown:</b> ${setterLbl}, ${scoutF.rot === 'all' ? 'all rotations' : 'Rotation ' + scoutF.rot}, ${passLbl}</span>`;
+    + `<span><b>Setting breakdown:</b> ${setterLbl}, ${scoutF.rot === 'all' ? 'all rotations' : 'Rotation ' + scoutF.rot}, ${passLbl}</span>` + slPdfLine(name);
   const win = window.open('', '_blank', 'width=1200,height=900');
   if (!win) { alert('Please allow pop-ups for this page to export the PDF.'); return; }
   _writePdf(win, { sections, filters, sessionLine: '', kpiHTML: kpi,
@@ -8747,11 +8838,12 @@ function buildScoutSetting(name, asParts) {   // asParts = return the pieces (te
   const season = document.getElementById('scout-season-filter')?.value || 'all';
   const fileOk = fi => scFileOk(fi, st.files);
   const nm = n => st.names[n] ? `#${n} ${st.names[n]}` : `#${n}`;
-  const base = st.sets.filter(r => fileOk(r[0]) && (!scRZ() || r[13]));
+  const base0 = st.sets.filter(r => fileOk(r[0]) && (!scRZ() || r[13])), base = base0.filter(r => slOk(name, r[3]));   // scouting list: sets count for the hitter
 
   // Setter list (by volume) for the dropdown
   const setCnt = {}; base.forEach(r => { setCnt[r[2]] = (setCnt[r[2]] || 0) + 1; });
-  const setterList = Object.entries(setCnt).sort((a, b) => b[1] - a[1]);
+  const setterList = Object.entries(setCnt).filter(([n]) => slOk(name, n)).sort((a, b) => b[1] - a[1]);
+  if (scoutF.setter !== 'all' && !slOk(name, scoutF.setter)) scoutF.setter = 'all';   // taken off the scouting list
   const sel = (k, opts) => `<select onchange="setScoutF('${k}',this.value)" style="font-size:14px;padding:6px 10px">${opts.map(([v, l]) => `<option value="${v}" ${String(scoutF[k]) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   const chips = SC_PASS.map(([v, l]) => `<button onclick="setScoutF('pass','${v}')" style="padding:6px 12px;border-radius:5px;border:1px solid var(--border);cursor:pointer;font-size:13px;background:${scoutF.pass === v ? 'var(--maroon)' : 'var(--surface2)'};color:${scoutF.pass === v ? '#fff' : 'var(--text)'}">${l}</button>`).join('');
   const controls = `<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px;padding:14px 16px;background:var(--surface2);border-radius:8px">
@@ -8835,14 +8927,16 @@ function buildScoutSetting(name, asParts) {   // asParts = return the pieces (te
     return `<tr><td style="font-weight:600;white-space:nowrap">${laneName(`${l === 'Middle' ? l : l + ' side'}, ${net} the net`, (zs.length > 1 ? 'zones ' : 'zone ') + zs.join(', '))}</td>${sgCells(list)}<td class="num">${pc(list.length, all.a)}</td></tr>`; }).join('');
 
   // -- Where the pass went from each passing zone (first ball) --
-  const szUsed = fbRows.some(r => r[7]) ? SC_SET_SPOTS : [];
+  const crRows = base0.filter(r => r[4] !== 'T' && slOk(name, r[6]) && fSetter(r) && fRot(r) && fPass(r));     // scouting list: passes count for the passer
+  const crOrder = ['5', '6', '1', '7', '8', '9', '4', '3', '2'].filter(k => crRows.some(r => r[5] === k));
+  const szUsed = crRows.some(r => r[7]) ? SC_SET_SPOTS : [];
   const crossT = (src, title) => `<div><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">${title} <span style="font-weight:400;color:var(--text-muted)">(${src.length} passes)</span></div>`
     + T(`<tr><th ${H}></th>${['Left', 'Middle', 'Right'].map(l => `<th colspan="2" ${Hs('text-align:center;border-left:1px solid var(--border)')}>${l}</th>`).join('')}<th ${H}></th></tr>
     <tr><th ${H}>Passed from</th>${szUsed.map(([, net, zs]) => `<th class="num" ${net === 'on' ? Hs('border-left:1px solid var(--border)') : H} title="${zs.length > 1 ? 'Zones' : 'Zone'} ${zs.join(', ')}">${net === 'on' ? 'On' : 'Off'}</th>`).join('')}<th class="num" ${H}>n</th></tr>`,
-    pzOrder.map(pz => { const list = src.filter(r => r[5] === pz); const n = list.length;
+    crOrder.map(pz => { const list = src.filter(r => r[5] === pz); const n = list.length;
       return `<tr><td style="font-weight:600;white-space:nowrap">${(l => l ? laneName(l[1], 'zone ' + pz) : 'Zone ' + pz)(SP_RLANES.find(l => l[0] === pz))}</td>${szUsed.map(([, , zs]) => { const c = list.filter(r => zs.includes(r[7])).length; const p = n ? c / n : 0;
         return `<td class="num" style="background:rgba(122,0,38,${(p * 0.35).toFixed(2)});${p ? '' : 'color:var(--text-dim)'}">${c ? Math.round(p * 100) + '%' : '-'}</td>`; }).join('')}<td class="num">${n || '-'}</td></tr>`; }).join('')) + `</div>`;
-  const cross = pzOrder.length && szUsed.length ? `<div class="sc-cross" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px">${crossT(fbRows.filter(r => r[12] === 'spin'), 'vs Jump spin')}${crossT(fbRows.filter(r => r[12] === 'float'), 'vs Float')}${crossT(fbRows, 'Total')}</div>` : '';
+  const cross = crOrder.length && szUsed.length ? `<div class="sc-cross" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px">${crossT(crRows.filter(r => r[12] === 'spin'), 'vs Jump spin')}${crossT(crRows.filter(r => r[12] === 'float'), 'vs Float')}${crossT(crRows, 'Total')}</div>` : '';
 
   const passLbl = (SC_PASS.find(p => p[0] === scoutF.pass) || [])[1];
   const filtLbl = `${scoutF.setter === 'all' ? 'All setters' : nm(scoutF.setter)}, ${scoutF.rot === 'all' ? 'all rotations' : 'Rotation ' + scoutF.rot}, ${passLbl}`;
@@ -8858,7 +8952,7 @@ function buildScoutSetting(name, asParts) {   // asParts = return the pieces (te
       pzRows ? T(sgHead('Pass taken in'), pzRows) : '<div class="empty">No first-ball sets for these filters.</div>');
   P.sz = card('Set Distribution by Where the Pass Went', `Side of their court the setter set from, facing the net. On the net = the front zones (4, 3, 2); off the net = everything behind them, deep passes included. ${filtLbl}. vs Jump spin / vs Float count first-ball sets only; Total = every set in these filters (incl. transition).`,
       szRows ? T(sgHead('Setter set from', `<th class="num" ${H}>Share</th>`), szRows) : '<div class="empty">No set locations coded.</div>');
-  const crossSub = `First-ball passes, % of passes from that zone that the setter played from each spot. On = on the net (left 4, middle 3, right 2); Off = off the net (left 5 + 7, middle 6 + 8, right 1 + 9), vs jump spin / vs float / total, ${filtLbl}`;
+  const crossSub = `First-ball passes, % of passes from that zone that the setter played from each spot. On = on the net (left 4, middle 3, right 2); Off = off the net (left 5 + 7, middle 6 + 8, right 1 + 9), vs jump spin / vs float / total, ${filtLbl}${slLimited(name) ? '. Counts passes by the scouting list, whoever hit' : ''}`;
   P.cross = cross ? card('Where the Pass Went From Each Passing Zone', crossSub, cross) : '';
   P.crossPdf = cross ? `<h3>Where the Pass Went From Each Passing Zone</h3>` + card('', crossSub, cross) : '';   // PDF: heading stays with the 3 grids
   P.ph = buildScoutPassHit(st, fileOk, nm, name);
@@ -8885,7 +8979,7 @@ function buildScoutPassHit(st, fileOk, nm, name) {
       if (g === 'ph') t.pg[r[5]] = (t.pg[r[5]] || 0) + 1;
     });
   });
-  const players = Object.entries(pl).filter(([, o]) => o.ph.all.n >= 2).sort((a, b) => b[1].ph.all.n - a[1].ph.all.n);
+  const players = Object.entries(pl).filter(([pn, o]) => o.ph.all.n >= 2 && slOk(name, pn)).sort((a, b) => b[1].ph.all.n - a[1].ph.all.n);
   if (!players.length) return '';
   const eff = r => r.n ? (r.k - r.e - r.b) / r.n : null;
   const pct = (a, n) => n ? (a / n * 100).toFixed(1) + '%' : '-';
@@ -8961,7 +9055,7 @@ function scoutLayout() {
   document.getElementById('scout-detail').style.display   = open ? '' : 'none';
 }
 function selectOpp(name) {
-  if (name !== selectedOpp) { scFiles = null; scFilesOpen = false; }
+  if (name !== selectedOpp) { scFiles = null; scFilesOpen = false; slOpen = false; }
   selectedOpp = name;
   scoutLayout();
   renderScoutDetail(name);
@@ -9034,8 +9128,8 @@ function renderScoutDetail(name) {
 
       <!-- Attack stats row -->
       <div style="display:flex;gap:22px;margin-bottom:12px;padding:10px 14px;background:var(--surface3);border-radius:6px;font-size:16px">
-        <div><div style="color:var(--text-dim)">K%</div><div style="font-weight:600;color:var(--red)">${atk.k_pct}%</div></div>
-        <div><div style="color:var(--text-dim)">Eff</div><div style="font-weight:600;color:${effColor(atk.eff)}">${fmtEff3(atk.eff)}</div></div>
+        <div><div style="color:var(--text-dim)">K%</div><div style="font-weight:600;color:var(--red)">${atk.att ? atk.k_pct + '%' : '-'}</div></div>
+        <div><div style="color:var(--text-dim)">Eff</div><div style="font-weight:600;color:${atk.att ? effColor(atk.eff) : 'inherit'}">${atk.att ? fmtEff3(atk.eff) : '-'}</div></div>
         <div><div style="color:var(--text-dim)">K</div><div>${atk.k}</div></div>
         <div><div style="color:var(--text-dim)">E</div><div>${atk.e}</div></div>
         <div><div style="color:var(--text-dim)">BK</div><div>${atk.bk}</div></div>
@@ -9083,7 +9177,7 @@ function renderScoutDetail(name) {
           <button class="scout-back" onclick="scoutBack()">Back to all opponents</button>
           <div>
           <h2 style="font-size:28px;font-weight:800;margin-bottom:4px">${name}</h2>
-          <p style="color:var(--text-muted);font-size:15px">${scFiltered() ? `${scSel.length} of ${os.files} scouted matches in view` : `${os.files} scouted file${os.files!==1?'s':''}, ${fmt(os.actions)} total actions`}</p>
+          <p style="color:var(--text-muted);font-size:15px">${scFiltered() ? `${scSel.length} of ${os.files} scouted matches in view` : `${os.files} scouted file${os.files!==1?'s':''}, ${slLimited(name) ? slLabel(name) : fmt(os.actions) + ' total actions'}`}</p>
           </div>
         </div>
       </div>
@@ -9093,10 +9187,11 @@ function renderScoutDetail(name) {
       <div style="display:flex;gap:0;border:1px solid var(--text);border-radius:4px;overflow:hidden;width:max-content">
         ${[['team', 'Team report'], ['players', 'Player scouting'], ['setmap', 'Setter locations'], ['serve', 'Serve plan'], ['starts', 'Set starts and subs']].map(([v, l]) => `<button onclick="setScoutView('${v}')" style="padding:8px 18px;font-size:14px;font-weight:600;border:none;cursor:pointer;background:${scoutView === v ? 'var(--maroon)' : 'transparent'};color:${scoutView === v ? '#fff' : 'var(--text)'}">${l}</button>`).join('')}
       </div>
-      <div style="display:flex;align-items:center;gap:8px"><span style="font-size:13px;color:var(--text-muted)">Matches</span>${scFilesPicker(name)}</div>
+      <div style="display:flex;align-items:center;gap:8px"><span style="font-size:13px;color:var(--text-muted)">Matches</span>${scFilesPicker(name)}${slPicker(name)}</div>
       ${scoutView === 'team' ? `<button class="scout-back" onclick="exportScoutTeamPDF()" title="Team report as a PDF, with the filters shown on the page">Export team report to PDF</button>` : ''}
       </div>
       ${scRZ() ? `<div style="margin:-6px 0 16px;padding:10px 14px;border-left:4px solid var(--maroon);background:var(--surface2);font-size:14px"><b style="color:var(--maroon);letter-spacing:.5px">RED ZONE ONLY</b> - ${SC_RZ_NOTE.replace('Red zone only: ', '')} Every table, chart and PDF below uses only those rallies${scoutView === 'starts' ? ' (set starts excepted)' : ''}.</div>` : ''}
+      ${slBanner(name)}
       <div id="scout-view-players" style="display:${scoutView === 'players' ? '' : 'none'}">${scoutView === 'players' ? buildScoutPlayers(name) : ''}</div>
       <div id="scout-view-setmap" style="display:${scoutView === 'setmap' ? '' : 'none'}">${scoutView === 'setmap' ? buildScoutSetterMap(name) : ''}</div>
       <div id="scout-view-serve" style="display:${scoutView === 'serve' ? '' : 'none'}">${scoutView === 'serve' ? buildScoutServePlan(name) : ''}</div>
@@ -9106,11 +9201,11 @@ function renderScoutDetail(name) {
       <!-- Team Metrics Strip -->
       ${team ? `<div style="display:flex;gap:0;margin-bottom:20px;border:1px solid var(--border);border-radius:8px;overflow:hidden">
         ${[
-          ['SO%',        team.so_pct+'%',    'Sideout rate (receive to win rally)', 'var(--text)', 'so_pct'],
-          ['FBSO%',      team.fbso_pct+'%',  'First ball sideout (1st attack kill)', 'var(--text)', 'fbso_pct'],
-          ['Kill%',      team.k_pct+'%',     'Attack kill rate (K/ATT)', 'var(--text)'],
-          ['Efficiency', fmtEff3(team.eff),'(K-E-BLK)/ATT', effColor(team.eff)],
-          ['In-Sys Rcv', team.in_sys_pct+'%','Reception in-system (# or +)', 'var(--text)', 'in_sys_pct'],
+          ['SO%',        team.so_rallies ? team.so_pct+'%' : '-',    'Sideout rate (receive to win rally)', 'var(--text)', 'so_pct'],
+          ['FBSO%',      team.fbso_rallies ? team.fbso_pct+'%' : '-',  'First ball sideout (1st attack kill)', 'var(--text)', 'fbso_pct'],
+          ['Kill%',      team.att ? team.k_pct+'%' : '-',     'Attack kill rate (K/ATT)', 'var(--text)'],
+          ['Efficiency', team.att ? fmtEff3(team.eff) : '-','(K-E-BLK)/ATT', effColor(team.eff)],
+          ['In-Sys Rcv', team.rcv_att ? team.in_sys_pct+'%' : '-','Reception in-system (# or +)', 'var(--text)', 'in_sys_pct'],
         ].map(([lbl,val,tip,col,byKey],i) => `
           <div style="flex:1;padding:18px 14px;background:var(--surface2);${i?'border-left:1px solid var(--border)':''};text-align:center" title="${tip}">
             <div style="font-size:32px;font-weight:800;color:${col}">${val}</div>
