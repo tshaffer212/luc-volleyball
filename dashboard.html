@@ -8972,13 +8972,10 @@ function scoutBack() {
 function renderScoutDetail(name) {
   const os       = DATA.opponent_stats[name];
   const rotData  = DATA.opp_rotation_stats?.[name];
-  const files    = DATA.scout_index.filter(s => s.opponent === name);
   const container = document.getElementById('scout-detail');
   if (!os) { container.innerHTML = '<div class="empty">No data</div>'; return; }
 
   const A = os.skills?.A, S = os.skills?.S, R = os.skills?.R;
-  // Attack Combinations chart: red zone = rebuilt from the red-zone attack rows
-  const combosSrc = (scRZ() || scFiltered()) ? (() => { const c = {}, sf = document.getElementById('scout-season-filter')?.value || 'all', fl = rotData?.setting?.files || []; (rotData?.players?.atk || []).forEach(r => { if ((scRZ() && !r[14]) || !scFileOk(r[0], fl)) return; const k = r[3] || '(none)'; const o = c[k] || (c[k] = { attempts: 0, evals: {} }); o.attempts++; o.evals[r[4]] = (o.evals[r[4]] || 0) + 1; }); return c; })() : A?.combos;
   const AG = scAgg(name);
   const team = AG.team;
   const rots = AG.rotations || {};
@@ -9129,39 +9126,10 @@ function renderScoutDetail(name) {
       <div class="section-title">Setting Breakdown</div>
       <div id="scout-setting">${buildScoutSetting(name)}</div>
 
-      <!-- Attack Combinations -->
-      ${combosSrc && Object.keys(combosSrc).length > 0 ? `
-      <div class="section-title">Attack Combinations</div>
-      <div class="chart-wrap" style="margin-top:8px;margin-bottom:20px"><canvas id="chart-scout-combos"></canvas></div>` : ''}
-
-      <!-- Scouted Files -->
-      <div class="section-title">Scouted Files</div>
-      <table class="data-table" style="font-size:12px">
-        <thead><tr><th>File</th><th>Date</th><th>Season</th><th class="num">Actions</th></tr></thead>
-        <tbody>${files.filter(f => scSel.some(x => x.file === f.file && x.date === f.date)).map(f => `<tr>
-          <td style="color:var(--text-muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${f.file}</td>
-          <td>${f.date||'-'}</td>
-          <td>${f.season||'-'}</td>
-          <td class="num">${fmt(f.action_count)}</td>
-        </tr>`).join('')}</tbody>
-      </table>
       </div>
     </div>
   `;
 
-  if (scoutView === 'team' && combosSrc && Object.keys(combosSrc).length > 0) {
-    const cm = {};
-    Object.entries(combosSrc).forEach(([k, v]) => { const c = scCombo(k); const o = cm[c] || (cm[c] = { attempts: 0, evals: {} });
-      o.attempts += v.attempts || 0; Object.entries(v.evals || {}).forEach(([e, n]) => { o.evals[e] = (o.evals[e] || 0) + n; }); });
-    const comboEntries = Object.entries(cm).filter(([, v]) => v.attempts).sort((a, b) => (a[0] === 'Other') - (b[0] === 'Other') || b[1].attempts - a[1].attempts);
-    makeChart('chart-scout-combos', 'bar', {
-      labels: comboEntries.map(([k]) => k === 'Other' ? 'Other' : (COMBO_NAMES[k] || k)),
-      datasets: [
-        { label: 'Attempts', data: comboEntries.map(([,v]) => v.attempts), backgroundColor: '#822433aa', borderRadius: 3 },
-        { label: 'Kills',    data: comboEntries.map(([,v]) => v.evals?.['#']||0), backgroundColor: GREEN, borderRadius: 3 },
-      ]
-    }, { scales: { x: { ticks: { maxRotation: 30 } } } });
-  }
 }
 
 // =========================== ATTACK TAB ======================================

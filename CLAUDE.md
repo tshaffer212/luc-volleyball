@@ -282,7 +282,7 @@ Setter locations switch): checklist of the opponent's files in the Season filter
 season checkbox + "only"), labeled "1/14 vs Roosevelt University" (vs = they were home, at = away). State `scFiles` =
 null (all) or a Set of file indexes in `setting.files` order; reset when another opponent is opened; `scFilesOpen` /
 `scFilesScroll` keep the panel open while ticking. `scFileOk(fi, files)` (season AND checklist) replaced every
-section's season check (set starts, setting breakdown, Pass & Hit, player scouting, setter locations, combos chart).
+section's season check (set starts, setting breakdown, Pass & Hit, player scouting, setter locations).
 Team strip, rotation cards, setters table and the team PDF use `scAgg(name)`: precomputed totals when nothing is
 filtered, otherwise summed from per-file raw counts `opp_rotation_stats[opp].pf` / `pf_rz` (aggregate.py `_pf_raw()`;
 percentages worked out on the page like compute_scout_rotation_stats does). So the Season filter now also changes the
@@ -309,6 +309,11 @@ Coach dashboard and player portal (scout_app.html). Built only from their serve-
   = compact strip and charts (top 5 passers, top 6 servers, thin bars) so the six rotation cards get the room.
 - Harness views: scout_UCSD_serve, _serve_files2, _serve_rz, _serve_portal (fails if "Our servers" shows with
   SCOUT_APP), pdf_serve_plan. Mockup: `Volley App/mockups/serve_plan_lewis.html`. Same in the engine template.
+
+### Team report: Attack Combinations and Scouted Files removed (Dec 29, 2026, user request)
+The Team report page ends with the Setting Breakdown / Pass & Hit. Display only: `scout_index` and
+`opponent_stats[opp]` combos stay in the data, and the Matches picker still lists the files. Neither section was in the PDF.
+Backup: `archive/before-team-report-combos-files-removed-2026-12-29/`.
 
 ### Scouting set starts and subs (5th report, Dec 29, 2026, user request)
 Fifth view in the scouting switch: "Set starts and subs" (`scoutView` = 'starts', `#scout-view-starts`,
