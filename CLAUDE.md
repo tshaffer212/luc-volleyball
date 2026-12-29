@@ -337,6 +337,14 @@ only listed players and never changes the list. Coach dashboard only (`window.SC
   kills, sideouts], `s` [hitter, rot, category, sets]). All players summed = the whole-team counts exactly.
 Backup: `archive/before-scouting-list-2026-12-29/`.
 
+### Scouting report PDF (Dec 29, 2026, user request)
+"Export scouting report to PDF" in the scouting detail header (every view) = `exportScoutReportPDF()`: one PDF (and its on-screen
+print preview) with the Team report, Player scouting and Setter locations, NOTHING else (user: no serve plan, no set starts and
+subs). Players = those checked in Player scouting, or everyone on the scouting list when none are checked; setter maps = as set
+in Setter locations. All filters and the Scouting list apply. Team pages are fitted by `_writePdf()`; player and map pages are
+handed over ready-made as `tail` (`_spPdfPages()`, `_smPdfPages()`, `SP_PDF_CSS`, `SM_PDF_CSS`, shared with the single-tab PDFs,
+which are unchanged). Backup: `archive/before-scouting-report-pdf-2026-12-29/`.
+
 ### Scouting player tab ("Player scouting" view)
 The scouting detail has a "Team report | Player scouting" switch (`scoutView`, `setScoutView()`). Player
 scouting = a checklist of the opponent's players (`scoutPF.checked`), filters (rotation, set type, first ball /

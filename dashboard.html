@@ -4255,7 +4255,9 @@ function exportRptPDF(which) {
 
 // Build the print-ready page (one landscape/portrait-fitting page per section) and
 // write it into an already-open window. Shared by Reports and the Player tab.
-function _writePdf(win, { sections, filters, sessionLine, kpiHTML, dateStr }) {
+// tail = { css, pages: [html] } = ready-made 720 x 960 pages printed after the sections (scouting report PDF); a
+// <span class="pno"></span> on them is filled with "Page x of y".
+function _writePdf(win, { sections, filters, sessionLine, kpiHTML, dateStr, tail }) {
   const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
   const docTitle = sections.length === 1 ? sections[0]?.title : (sections.docTitle || 'All Reports');
   // One portrait page per report: a compact header (report + filters) on every
@@ -4333,8 +4335,8 @@ function _writePdf(win, { sections, filters, sessionLine, kpiHTML, dateStr }) {
   .gold, .green, .red, .xlsx-gold, .xlsx-green, .xlsx-red { color: var(--text) !important; }
   #srcs{position:absolute;left:-99999px;top:0;width:4000px}
   #srcs .srcsec{width:max-content}
-</style></head><body>
-<div id="srcs">${srcs}</div>
+${tail ? tail.css : ''}</style></head><body>
+<div id="srcs">${srcs}</div>${tail ? `<div id="tail">${tail.pages.join('')}</div>` : ''}
 <script>
   var META = ${META};
   function __runFit() {
@@ -4415,10 +4417,11 @@ function _writePdf(win, { sections, filters, sessionLine, kpiHTML, dateStr }) {
       if (bestFit(sz, Av.w, Av.h).s >= MIN_MERGE) cur = trial; else { groups.push(cur); cur = [i]; }
     }
     groups.push(cur);
+    var tail = document.getElementById('tail'), tailN = tail ? tail.children.length : 0, pageN = groups.length + tailN;
     groups.forEach(function(g, gi) {
       var shared = g.length > 1, blocks = [], sizes = [];
       g.forEach(function(k){ blocks = blocks.concat(shared ? secs[k].hd : secs[k].raw); sizes = sizes.concat(shared ? secs[k].hdS : secs[k].rawS); });
-      var t = makeSheet(g.map(function(k){ return secs[k].title; }), gi === 0, groups.length > 1 ? 'Page ' + (gi + 1) + ' of ' + groups.length : '');
+      var t = makeSheet(g.map(function(k){ return secs[k].title; }), gi === 0, pageN > 1 ? 'Page ' + (gi + 1) + ' of ' + pageN : '');
       var page = t.page, body = t.body;
       function fitFor(W, H) { page.style.width = W + 'px'; page.style.height = H + 'px'; return bestFit(sizes, body.clientWidth - 30, body.clientHeight - 14); }
       var bP = fitFor(720, 960), bL = shared ? null : fitFor(960, 720);
@@ -4444,6 +4447,10 @@ function _writePdf(win, { sections, filters, sessionLine, kpiHTML, dateStr }) {
       box.style.setProperty('--py', lo + 'px');
     });
     meas.remove();
+    if (tail) {
+      document.body.appendChild(tail);      // after the fitted pages
+      Array.prototype.forEach.call(tail.querySelectorAll('.pno'), function(el, i) { el.textContent = 'Page ' + (groups.length + i + 1) + ' of ' + pageN; });
+    }
     setTimeout(function(){ window.print(); }, 150);
     window.onafterprint = function(){ window.close(); };
   }
@@ -8323,30 +8330,7 @@ function _spPdfBlock(name, B, pn) {
         <div>${st.S.length ? spCourt(st.S, 120, 252, 0) : '<div class="none">No serves</div>'}<div class="cap">Serving (${st.S.length})</div></div></div>
     </div></div>`;
 }
-function exportScoutPlayersPDF() {
-  const name = scoutPF.opp; const B = spBase(name); if (!B) return;
-  const list = spListed(name, B).map(p => p.pn);
-  const pns = scoutPF.checked.filter(pn => list.includes(pn));
-  if (!pns.length) return;
-  const season = document.getElementById('scout-season-filter')?.value || 'all';
-  const dateStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-  const pages = [];
-  for (let i = 0; i < pns.length; i += 2) pages.push(pns.slice(i, i + 2));
-  const legend = `Attacks: kill = green line + dot, blocked = red line stopping at the net, dug / kept in play = blue open circle, error = red dashed line + x, black dot = where he hit from. Serves: ace = green dot, tough = blue open circle, passed = gray, error = red x. Their side on top, Loyola's side at the bottom.`;
-  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${name} - Player scouting</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<style>
-  :root{--text:#1c1b19;--text-muted:#6b6760;--text-dim:#9a958c;--border:#d9d5cc;--surface2:#f4f2ed;--maroon:#7a0026;--hi:#2e6b3a;--lo:#a3281f;--green:#2e6b3a;--red:#a3281f}
-  *{margin:0;padding:0;box-sizing:border-box}
-  body{font-family:"IBM Plex Sans",-apple-system,Arial,sans-serif;color:var(--text);font-size:9px;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-variant-numeric:tabular-nums}
-  /* Safari prints a 720px-wide page at 1.25+ px per pt, so a 960px sheet ran ~15px past the page and printed an extra (blank) page. A slightly wider print layout makes it shrink a touch more, so each sheet fits its page (Chrome is unchanged: its page is 758px wide). */
-  @media print{html{min-width:750px}}
-  @page{size:letter portrait;margin:.3in}
-  .pg{width:720px;height:960px;overflow:hidden;display:flex;flex-direction:column;gap:8px;margin:0 auto;page-break-after:always;break-after:page}
-  .pg:last-of-type{page-break-after:auto;break-after:auto}
-  @media screen{body{background:#8a8780;padding:14px 0}.pg{background:#fff;padding:0;box-shadow:0 2px 12px rgba(0,0,0,.35);margin:0 auto 14px}}
-  .top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid var(--text);padding:4px 2px}
+const SP_PDF_CSS = `  .top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid var(--text);padding:4px 2px}
   .top b{font-size:9px;letter-spacing:1.3px;text-transform:uppercase;color:var(--maroon)}
   .top span{font-size:8.5px;color:var(--text-muted)}
   .pb{flex:1;min-height:0;display:flex;flex-direction:column;gap:5px;border-bottom:1px solid var(--border);padding-bottom:6px}
@@ -8365,9 +8349,36 @@ function exportScoutPlayersPDF() {
   th:first-child,td:first-child{text-align:left}
   td{border-bottom:1px solid #ece9e2;text-align:right}
   .leg{font-size:7.5px;color:var(--text-muted);margin-top:auto}
-</style></head><body>
-${pages.map((pg, i) => `<div class="pg"><div class="top"><b>${name} - Player scouting</b><span>${season === 'all' ? 'All seasons' : season} - ${spFilterLine()} - ${dateStr} - Page ${i + 1} of ${pages.length}</span></div>
-${pg.map(pn => _spPdfBlock(name, B, pn)).join('')}${pg.length < 2 ? '<div class="pb" style="border:none"></div>' : ''}<div class="leg">${legend}</div></div>`).join('')}
+`;
+function _spPdfPages(name, B, pns, pageLbl) {       // two players per page; pageLbl(i) = page number text
+  const season = document.getElementById('scout-season-filter')?.value || 'all';
+  const dateStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  const pages = [];
+  for (let i = 0; i < pns.length; i += 2) pages.push(pns.slice(i, i + 2));
+  const legend = `Attacks: kill = green line + dot, blocked = red line stopping at the net, dug / kept in play = blue open circle, error = red dashed line + x, black dot = where he hit from. Serves: ace = green dot, tough = blue open circle, passed = gray, error = red x. Their side on top, Loyola's side at the bottom.`;
+  return pages.map((pg, i) => `<div class="pg xp"><div class="top"><b>${name} - Player scouting</b><span>${season === 'all' ? 'All seasons' : season} - ${spFilterLine()} - ${dateStr} - ${pageLbl(i)}</span></div>
+${pg.map(pn => _spPdfBlock(name, B, pn)).join('')}${pg.length < 2 ? '<div class="pb" style="border:none"></div>' : ''}<div class="leg">${legend}</div></div>`);
+}
+function exportScoutPlayersPDF() {
+  const name = scoutPF.opp; const B = spBase(name); if (!B) return;
+  const list = spListed(name, B).map(p => p.pn);
+  const pns = scoutPF.checked.filter(pn => list.includes(pn));
+  if (!pns.length) return;
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${name} - Player scouting</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--text:#1c1b19;--text-muted:#6b6760;--text-dim:#9a958c;--border:#d9d5cc;--surface2:#f4f2ed;--maroon:#7a0026;--hi:#2e6b3a;--lo:#a3281f;--green:#2e6b3a;--red:#a3281f}
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:"IBM Plex Sans",-apple-system,Arial,sans-serif;color:var(--text);font-size:9px;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-variant-numeric:tabular-nums}
+  /* Safari prints a 720px-wide page at 1.25+ px per pt, so a 960px sheet ran ~15px past the page and printed an extra (blank) page. A slightly wider print layout makes it shrink a touch more, so each sheet fits its page (Chrome is unchanged: its page is 758px wide). */
+  @media print{html{min-width:750px}}
+  @page{size:letter portrait;margin:.3in}
+  .pg{width:720px;height:960px;overflow:hidden;display:flex;flex-direction:column;gap:8px;margin:0 auto;page-break-after:always;break-after:page}
+  .pg:last-of-type{page-break-after:auto;break-after:auto}
+  @media screen{body{background:#8a8780;padding:14px 0}.pg{background:#fff;padding:0;box-shadow:0 2px 12px rgba(0,0,0,.35);margin:0 auto 14px}}
+${SP_PDF_CSS}</style></head><body>
+${_spPdfPages(name, B, pns, i => `Page ${i + 1} of ${Math.ceil(pns.length / 2)}`).join('')}
 <script>
 (function(){ var ready = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
   Promise.race([ready, new Promise(function (r) { setTimeout(r, 2500); })]).then(function () {
@@ -8751,10 +8762,9 @@ function _stRotTables(name) {
   return t1 + t2;
 }
 
-function exportScoutTeamPDF() {
-  const name = selectedOpp; if (!name) return;
+function _scTeamPdf(name) {          // the Team report's PDF sections, filter line and tiles
   const os = DATA.opponent_stats?.[name], rs = DATA.opp_rotation_stats?.[name];
-  if (!os || !rs) return;
+  if (!os || !rs) return null;
   const team = scAgg(name).team || {};
   const season = document.getElementById('scout-season-filter')?.value || 'all';
   const by = team.by || {};
@@ -8783,18 +8793,64 @@ function exportScoutTeamPDF() {
   const setterLbl = scoutF.setter === 'all' ? 'All setters' : `#${scoutF.setter} ${rs.setting?.names?.[scoutF.setter] || ''}`;
   const filters = `<span><b>Opponent:</b> ${name}</span><span><b>Season:</b> ${season === 'all' ? 'All seasons' : season}</span>${scRZ() ? '<span><b>Situation:</b> RED ZONE ONLY (leader at 20+, 10+ in set 5, within 3)</span>' : ''}<span><b>Matches:</b> ${scFiltered() ? scFileList(name).filter(f => !scFiles || scFiles.has(f.fi)).map(scFileLabel).join(', ') : 'all ' + os.files}</span>`
     + `<span><b>Setting breakdown:</b> ${setterLbl}, ${scoutF.rot === 'all' ? 'all rotations' : 'Rotation ' + scoutF.rot}, ${passLbl}</span>` + slPdfLine(name);
+  return { sections, filters, sessionLine: '', kpiHTML: kpi,
+    dateStr: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) };
+}
+function exportScoutTeamPDF() {
+  const parts = selectedOpp && _scTeamPdf(selectedOpp); if (!parts) return;
   const win = window.open('', '_blank', 'width=1200,height=900');
   if (!win) { alert('Please allow pop-ups for this page to export the PDF.'); return; }
-  _writePdf(win, { sections, filters, sessionLine: '', kpiHTML: kpi,
-    dateStr: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) });
+  _writePdf(win, parts);
 }
 
-function exportSetterMapPDF() {
-  const name = scoutMap.opp; const B = smBase(name); if (!B) return;
-  const groups = smGroups(B); if (!groups.length) return;
+// The whole scouting report in one PDF = Team report + Player scouting + Setter locations, nothing else (user, Dec 29,
+// 2026: no serve plan, no set starts and subs). Players = the ones checked in Player scouting, or everyone on the
+// scouting list when none are checked; setter maps = as chosen in Setter locations. Every tab's filters apply.
+function exportScoutReportPDF() {
+  const name = selectedOpp; if (!name) return;
+  const parts = _scTeamPdf(name); if (!parts) return;
+  if (scoutPF.opp !== name) buildScoutPlayers(name);          // sets the default choices for a tab not opened yet
+  if (scoutMap.opp !== name) buildScoutSetterMap(name);
+  const B = spBase(name), M = smBase(name), pno = () => '<span class="pno"></span>';
+  const list = B ? spListed(name, B).map(p => p.pn) : [], checked = list.filter(pn => scoutPF.checked.includes(pn));
+  const pns = checked.length ? checked : list;
+  const scope = (css, cls) => css.replace(/([^{}]+)\{/g, (m, sel) => sel.split(',').map(x => `\n  ${cls} ${x.trim()}`).join(',') + '{');
+  const css = scope(SP_PDF_CSS, '.xp') + scope(SM_PDF_CSS, '.xm') + `
+  #tail .pg{width:720px;height:960px;overflow:hidden;display:flex;flex-direction:column;margin:0 auto;background:#fff;page-break-after:always;break-after:page}
+  #tail .pg:last-child{page-break-after:auto;break-after:auto}
+  #tail .xp{gap:8px;font-size:9px} #tail .xm{gap:10px;align-items:center;font-size:16px}
+  #tail .pno{font-size:inherit}
+  @media screen{#tail .pg{margin:12px auto;box-shadow:0 2px 10px rgba(0,0,0,.35)}}
+`;
+  const pages = [...(pns.length ? _spPdfPages(name, B, pns, pno) : []), ...(M ? _smPdfPages(name, smGroups(M), pno) : [])];
+  parts.sections.docTitle = `${name} - Scouting report`;
+  if (pages.length) parts.tail = { css, pages };
+  const win = window.open('', '_blank', 'width=1200,height=900');
+  if (!win) { alert('Please allow pop-ups for this page to export the PDF.'); return; }
+  _writePdf(win, parts);
+}
+
+const SM_PDF_CSS = `  .top{width:100%;display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid var(--text);padding:4px 2px}
+  .top b{font-size:9px;letter-spacing:1.3px;text-transform:uppercase;color:var(--maroon)}
+  .top span{font-size:8.5px;color:var(--text-muted)}
+  .ttl{width:100%;display:flex;justify-content:space-between;align-items:baseline}
+  .ttl b{font-family:var(--serif);font-size:24px}
+  .sum{width:100%;font-size:11px}
+  .key{width:100%;font-size:9px;color:var(--text-muted);display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:auto}
+`;
+function _smPdfPages(name, groups, pageLbl) {       // one map per page
   const season = document.getElementById('scout-season-filter')?.value || 'all';
   const dateStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
   const key = SC_CATS.map(c => `<span style="white-space:nowrap"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${SC_CAT_CLR[c]};margin-right:4px"></span><b>${SC_CAT_LBL[c]}</b> ${SC_CAT_CODES[c].join(', ')}</span>`).join('&nbsp;&nbsp; ');
+  return groups.map((g, i) => `<div class="pg xm"><div class="top"><b>${name} - Setter locations</b><span>${season === 'all' ? 'All seasons' : season} - ${smFilterLine()} - ${dateStr} - ${pageLbl(i)}</span></div>
+  <div class="ttl"><b>${g.title}</b><span style="font-size:10px;color:var(--text-muted)">Their court, seen from Loyola's side (net at the bottom). Darker box = sets from there more often.</span></div>
+  <div class="sum">${g.rows.length ? smSummary(g.rows) : 'No sets with these filters.'}</div>
+  ${g.rows.length ? smCourt(g.rows, 690) : ''}
+  <div class="key">${key}</div></div>`);
+}
+function exportSetterMapPDF() {
+  const name = scoutMap.opp; const B = smBase(name); if (!B) return;
+  const groups = smGroups(B); if (!groups.length) return;
   const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${name} - Setter locations</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -8808,19 +8864,8 @@ function exportSetterMapPDF() {
   .pg{width:720px;height:960px;overflow:hidden;display:flex;flex-direction:column;align-items:center;gap:10px;margin:0 auto;page-break-after:always;break-after:page}
   .pg:last-of-type{page-break-after:auto;break-after:auto}
   @media screen{body{background:#8a8780;padding:14px 0}.pg{background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.35);margin:0 auto 14px}}
-  .top{width:100%;display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid var(--text);padding:4px 2px}
-  .top b{font-size:9px;letter-spacing:1.3px;text-transform:uppercase;color:var(--maroon)}
-  .top span{font-size:8.5px;color:var(--text-muted)}
-  .ttl{width:100%;display:flex;justify-content:space-between;align-items:baseline}
-  .ttl b{font-family:var(--serif);font-size:24px}
-  .sum{width:100%;font-size:11px}
-  .key{width:100%;font-size:9px;color:var(--text-muted);display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:auto}
-</style></head><body>
-${groups.map((g, i) => `<div class="pg"><div class="top"><b>${name} - Setter locations</b><span>${season === 'all' ? 'All seasons' : season} - ${smFilterLine()} - ${dateStr} - Page ${i + 1} of ${groups.length}</span></div>
-  <div class="ttl"><b>${g.title}</b><span style="font-size:10px;color:var(--text-muted)">Their court, seen from Loyola's side (net at the bottom). Darker box = sets from there more often.</span></div>
-  <div class="sum">${g.rows.length ? smSummary(g.rows) : 'No sets with these filters.'}</div>
-  ${g.rows.length ? smCourt(g.rows, 690) : ''}
-  <div class="key">${key}</div></div>`).join('')}
+${SM_PDF_CSS}</style></head><body>
+${_smPdfPages(name, groups, i => `Page ${i + 1} of ${groups.length}`).join('')}
 <script>
 (function(){ var ready = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
   Promise.race([ready, new Promise(function (r) { setTimeout(r, 2500); })]).then(function () {
@@ -9180,6 +9225,7 @@ function renderScoutDetail(name) {
           <p style="color:var(--text-muted);font-size:15px">${scFiltered() ? `${scSel.length} of ${os.files} scouted matches in view` : `${os.files} scouted file${os.files!==1?'s':''}, ${slLimited(name) ? slLabel(name) : fmt(os.actions) + ' total actions'}`}</p>
           </div>
         </div>
+        <button class="scout-back" onclick="exportScoutReportPDF()" title="Team report, player scouting and setter locations in one PDF, with the filters set in each. Players = the ones checked in Player scouting, or everyone on the scouting list if none are checked.">Export scouting report to PDF</button>
       </div>
 
       <!-- Team report / Player scouting switch -->
