@@ -344,6 +344,18 @@ subs). Players = those checked in Player scouting, or everyone on the scouting l
 in Setter locations. All filters and the Scouting list apply. Team pages are fitted by `_writePdf()`; player and map pages are
 handed over ready-made as `tail` (`_spPdfPages()`, `_smPdfPages()`, `SP_PDF_CSS`, `SM_PDF_CSS`, shared with the single-tab PDFs,
 which are unchanged). Backup: `archive/before-scouting-report-pdf-2026-12-29/`.
+The header button opens a menu (`srMenu()`, `srToggle()`) with three choices (user, Dec 29, 2026):
+- Plain PDF = `exportScoutReportPDF()`, as above.
+- PDF with note boxes = `exportScoutReportPDF(true)`: same content, one player per page, a blank Coach notes box on every page
+  (players also get Tendencies and How we defend him). Never pre-fill the notes. A browser cannot print typeable fields, so
+  `_pdfFillScript()` draws each page as a picture and writes a small PDF with real text fields itself (no library); the
+  print window then shows a Download button and "Print blank copy". Page text in that file cannot be selected. The page is
+  enlarged with CSS zoom, NOT an SVG viewBox: Safari misplaces positioned boxes in a scaled SVG.
+- Full report for offline use = `exportScoutFullPDF()`: contents page, then 10 copies (`SR_COPIES`): Total and Red zone, each
+  with all passes, in system, out of system, FBSO, transition. Team report + Setter locations ONLY, no players (user). Rotation
+  totals, receiving and Pass & Hit cannot be split by pass type, so they are only in the two all-pass copies. Empty copies are
+  listed as no data. It sets the filters for each copy and puts them back after. Lewis = 43 pages.
+- Backup: `archive/before-scouting-report-options-2026-12-29/`.
 
 ### Scouting player tab ("Player scouting" view)
 The scouting detail has a "Team report | Player scouting" switch (`scoutView`, `setScoutView()`). Player

@@ -285,6 +285,10 @@
   #sc-files-wrap .pp-btn { margin-top:0; padding:7px 14px; font-size:14px; }
   #sc-files-panel { width:340px; max-height:460px; }
   #sc-files-panel .pp-row { padding-left:10px; }
+  #sr-wrap { position:relative; }
+  #sr-panel { width:350px; left:auto; right:0; }
+  .sr-opt { display:block; width:100%; text-align:left; background:none; border:0; border-bottom:1px solid var(--border); padding:10px; cursor:pointer; color:var(--text); font-size:14px; }
+  .sr-opt:hover { background:var(--surface2); } .sr-opt b { display:block; } .sr-opt span { font-size:12px; color:var(--text-muted); }
   #sl-wrap { position:relative; }
   #sl-wrap .pp-btn { margin-top:0; padding:7px 14px; font-size:14px; }
   #sl-panel { width:330px; left:auto; right:0; }
@@ -4253,11 +4257,116 @@ function exportRptPDF(which) {
   _writePdf(win, { sections, filters, sessionLine, kpiHTML, dateStr });
 }
 
+// Note boxes on PDF pages (.fld = the part that is typed or written in)
+const NOTE_CSS = `
+  .nb{display:flex;flex-direction:column;flex:none;margin:6px 14px 4px;border:1px solid #a79f90;background:#fffdf6}
+  .tail .nb{margin:0;width:100%}
+  .nl{flex:none;font-size:8.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--maroon);padding:4px 7px 2px}
+  .fld{flex:1;min-height:0}
+  .nrow{display:flex;gap:8px;width:100%}
+`;
+const noteBox = (label, style) => `<div class="nb" style="${style}"><div class="nl">${label}</div><div class="fld"></div></div>`;
+
+// Runs inside the print window (_writePdf fill): browsers cannot print form fields, so every page is drawn as a picture
+// and written into a small PDF with a real multi-line text field on each .fld box. No library needed.
+function _pdfFillScript() {
+  return String.raw`
+  function __bar(html) {
+    var b = document.getElementById('fillbar');
+    if (!b) { b = document.createElement('div'); b.id = 'fillbar'; document.body.insertBefore(b, document.body.firstChild);
+      b.style.cssText = 'position:sticky;top:0;z-index:9;background:#1c1b19;color:#fff;font:600 14px "IBM Plex Sans",Arial,sans-serif;padding:12px 18px;display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap';
+      var st = document.createElement('style'); st.textContent = '@media print{#fillbar{display:none!important}} #fillbar button{font:600 14px "IBM Plex Sans",Arial,sans-serif;padding:8px 16px;border:0;border-radius:4px;background:#7a0026;color:#fff;cursor:pointer} #fillbar button.alt{background:#fff;color:#1c1b19}'; document.head.appendChild(st); }
+    b.innerHTML = html; return b;
+  }
+  async function __fontCss() {              // web fonts as data, so they show inside the pictures
+    try {
+      var link = document.querySelector('link[rel="stylesheet"]'), css = await (await fetch(link.href)).text();
+      var faces = css.split('@font-face').slice(1).filter(function(f) { return /U\+0000-00FF/.test(f); }), seen = {};
+      for (var i = 0; i < faces.length; i++) {
+        var u = faces[i].match(/url\(([^)]+)\)/)[1];
+        if (!seen[u]) { var bl = await (await fetch(u)).blob(); seen[u] = await new Promise(function(ok) { var fr = new FileReader(); fr.onload = function() { ok(fr.result); }; fr.readAsDataURL(bl); }); }
+        faces[i] = '@font-face' + faces[i].slice(0, faces[i].indexOf('}') + 1).split(u).join(seen[u]);
+      }
+      return faces.join('\n');
+    } catch (e) { return ''; }
+  }
+  async function __pagePicture(el, css, K) {
+    var W = 720, H = 960, fo = document.createElement('div'), st = document.createElement('style'), wrap = document.createElement('div');
+    st.textContent = css + '\n.fo{width:720px;height:960px;overflow:hidden;background:#fff;color:#1c1b19;font-family:"IBM Plex Sans",Arial,sans-serif;font-size:11px;font-variant-numeric:tabular-nums} .fo .sheet,.fo .tail .pg{margin:0!important;box-shadow:none!important}';
+    fo.className = 'fo'; fo.style.zoom = K;      // zoom, not an SVG viewBox: Safari misplaces positioned boxes in a scaled SVG
+    wrap.className = 'tail'; wrap.appendChild(el.cloneNode(true));
+    fo.appendChild(st); fo.appendChild(el.classList.contains('sheet') ? wrap.firstChild : wrap);
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W * K + '" height="' + H * K + '"><foreignObject x="0" y="0" width="' + W * K + '" height="' + H * K + '">' + new XMLSerializer().serializeToString(fo) + '</foreignObject></svg>';
+    var img = new Image();
+    await new Promise(function(ok, no) { img.onload = ok; img.onerror = function() { no(new Error('page picture')); }; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+    var c = window.__cv || (window.__cv = document.createElement('canvas')); c.width = W * K;      // one canvas for all pages (Safari limits their memory)
+    c.height = H * K; var g = c.getContext('2d');
+    var slow = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);     // Safari draws the first time before its fonts are in
+    for (var n = 0; n < (slow ? 3 : 1); n++) { if (n) await new Promise(function(ok) { setTimeout(ok, 120); }); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); }
+    var b = await new Promise(function(ok, no) { try { c.toBlob(function(x) { x ? ok(x) : no(new Error('no picture')); }, 'image/jpeg', 0.9); } catch (e) { no(e); } });
+    img.src = '';
+    return { w: c.width, h: c.height, data: new Uint8Array(await b.arrayBuffer()) };
+  }
+  function __pdf(pages, title) {             // pages = [{ img, fields: [{ name, x, y, w, h }] }], sizes in page px
+    var enc = new TextEncoder(), out = [], len = 0, off = [], S = 0.79, OX = (612 - 720 * S) / 2, OY = (792 - 960 * S) / 2, next = 5, kids = [], fields = [];
+    function put(x) { var b = typeof x === 'string' ? enc.encode(x) : x; out.push(b); len += b.length; }
+    function obj(n, body, stream) { off[n] = len; put(n + ' 0 obj\n' + body); if (stream) { put('\nstream\n'); put(stream); put('\nendstream'); } put('\nendobj\n'); }
+    function hex(t) { var h = 'FEFF'; for (var i = 0; i < t.length; i++) h += ('000' + t.charCodeAt(i).toString(16)).slice(-4); return '<' + h + '>'; }
+    put('%PDF-1.6\n'); put(new Uint8Array([37, 226, 227, 207, 211, 10]));
+    pages.forEach(function(p) {
+      var pg = next++, im = next++, ct = next++, ws = p.fields.map(function() { return next++; });
+      kids.push(pg + ' 0 R');
+      var draw = enc.encode('q ' + (720 * S).toFixed(3) + ' 0 0 ' + (960 * S).toFixed(3) + ' ' + OX.toFixed(3) + ' ' + OY.toFixed(3) + ' cm /P Do Q');
+      obj(pg, '<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</XObject<</P ' + im + ' 0 R>>>>/Contents ' + ct + ' 0 R/Annots[' + ws.map(function(w) { return w + ' 0 R'; }).join(' ') + ']>>');
+      obj(im, '<</Type/XObject/Subtype/Image/Width ' + p.img.w + '/Height ' + p.img.h + '/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ' + p.img.data.length + '>>', p.img.data);
+      obj(ct, '<</Length ' + draw.length + '>>', draw);
+      p.fields.forEach(function(f, i) {
+        var x = OX + f.x * S, y = 792 - OY - (f.y + f.h) * S; fields.push(ws[i] + ' 0 R');
+        obj(ws[i], '<</Type/Annot/Subtype/Widget/FT/Tx/Ff 4096/F 4/P ' + pg + ' 0 R/T(' + f.name + ')/TU(Coach notes)/V()/DV()/DA(/Helv 10 Tf 0 g)/Rect[' + [x + 3, y + 3, x + f.w * S - 3, y + f.h * S - 1].map(function(v) { return v.toFixed(2); }).join(' ') + ']>>');
+      });
+    });
+    obj(1, '<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[' + fields.join(' ') + ']/NeedAppearances true/DA(/Helv 10 Tf 0 g)/DR<</Font<</Helv 3 0 R>>>>>>>>');
+    obj(2, '<</Type/Pages/Count ' + kids.length + '/Kids[' + kids.join(' ') + ']>>');
+    obj(3, '<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>');
+    obj(4, '<</Title ' + hex(title) + '>>');
+    var x = len; put('xref\n0 ' + next + '\n0000000000 65535 f \n');
+    for (var i = 1; i < next; i++) put(('0000000000' + off[i]).slice(-10) + ' 00000 n \n');
+    put('trailer\n<</Size ' + next + '/Root 1 0 R/Info 4 0 R>>\nstartxref\n' + x + '\n%%EOF\n');
+    return new Blob(out, { type: 'application/pdf' });
+  }
+  async function __makeFillable(els) {
+    var printBtn = '<button class="alt" onclick="window.print()">Print blank copy</button>';
+    try {
+      __bar('Making the PDF with note boxes...');
+      var css = await __fontCss() + '\n' + Array.prototype.map.call(document.querySelectorAll('style'), function(x) { return x.textContent; }).join('\n').replace(/@page\s*\{[^}]*\}/g, '');
+      var pages = [];
+      for (var i = 0; i < els.length; i++) {
+        __bar('Making the PDF with note boxes: page ' + (i + 1) + ' of ' + els.length);
+        var o = els[i].getBoundingClientRect();
+        var f = Array.prototype.map.call(els[i].querySelectorAll('.fld'), function(x) { var q = x.getBoundingClientRect(); return { name: x.dataset.name, x: q.left - o.left, y: q.top - o.top, w: q.width, h: q.height }; });
+        pages.push({ img: await __pagePicture(els[i], css, 2.5), fields: f });
+      }
+      var blob = __pdf(pages, document.title); window.__fillBlob = blob;
+      __bar('<span>Ready: ' + els.length + ' pages, ' + (blob.size / 1048576).toFixed(1) + ' MB</span><button id="fillget">Download PDF with note boxes</button>' + printBtn);
+      document.getElementById('fillget').onclick = function() { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = META.fill; document.body.appendChild(a); a.click(); a.remove(); };
+    } catch (e) {
+      window.__fillErr = String(e && e.stack || e);
+      __bar('<span>This browser could not make the boxes typeable. You can print a blank copy to write on, or try Chrome.</span>' + printBtn);
+    }
+  }`;
+}
+
 // Build the print-ready page (one landscape/portrait-fitting page per section) and
 // write it into an already-open window. Shared by Reports and the Player tab.
-// tail = { css, pages: [html] } = ready-made 720 x 960 pages printed after the sections (scouting report PDF); a
-// <span class="pno"></span> on them is filled with "Page x of y".
-function _writePdf(win, { sections, filters, sessionLine, kpiHTML, dateStr, tail }) {
+// Scouting report extras:
+//   copies = [{ sections, filters, kpiHTML, pages: [html] }] = several reports in one file, each its fitted sections and then
+//     ready-made 720 x 960 pages (without copies: the one report in the other arguments); css = styles for those pages;
+//   front = ready-made first page(s): <span class="pgref" data-copy="i"></span> becomes the page where copy i starts;
+//   notes = a note box under every fitted page (never turned sideways); fill = make a fillable PDF instead of printing
+//     (_pdfFillScript). Every <span class="pno"></span> becomes "Page x of y".
+function _writePdf(win, { sections, filters, sessionLine, kpiHTML, dateStr, copies, css, front, notes, fill }) {
+  copies = copies || [{ sections, filters, sessionLine, kpiHTML, pages: [] }];
+  sections = sections || copies[0].sections;
   const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
   const docTitle = sections.length === 1 ? sections[0]?.title : (sections.docTitle || 'All Reports');
   // One portrait page per report: a compact header (report + filters) on every
@@ -4266,9 +4375,10 @@ function _writePdf(win, { sections, filters, sessionLine, kpiHTML, dateStr, tail
   // Reports are handed to the print window as sources; it packs consecutive short reports
   // onto one portrait page (text stays >= 85% size), gives a long report its own page, and
   // scales each page to fill it (very wide single reports are turned sideways).
-  const srcs = sections.map(sec => `<div class="srcsec" data-title="${esc(sec.title)}">${sec.html}</div>`).join('');
-  const META = JSON.stringify({ filters, dateStr, kpi: kpiHTML || '',
-    sessions: sessionLine ? '<b>Sessions:</b> ' + esc(sessionLine) : '' }).replace(/</g, '\\u003c');
+  const srcs = copies.map((c, i) => c.sections.map(sec => `<div class="srcsec" data-copy="${i}" data-title="${esc(sec.title)}">${sec.html}</div>`).join('')).join('');
+  const META = JSON.stringify({ dateStr, notes: !!notes, fill: fill || '', copies: copies.map(c => ({ filters: c.filters, kpi: c.kpiHTML || '',
+    sessions: c.sessionLine ? '<b>Sessions:</b> ' + esc(c.sessionLine) : '' })) }).replace(/</g, '\\u003c');
+  const ready = copies.map((c, i) => c.pages?.length ? `<div class="tail" data-copy="${i}">${c.pages.join('')}</div>` : '').join('');
 
   const html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
 <title>Loyola Men's Volleyball - ${esc(docTitle)}</title>
@@ -4335,8 +4445,8 @@ function _writePdf(win, { sections, filters, sessionLine, kpiHTML, dateStr, tail
   .gold, .green, .red, .xlsx-gold, .xlsx-green, .xlsx-red { color: var(--text) !important; }
   #srcs{position:absolute;left:-99999px;top:0;width:4000px}
   #srcs .srcsec{width:max-content}
-${tail ? tail.css : ''}</style></head><body>
-<div id="srcs">${srcs}</div>${tail ? `<div id="tail">${tail.pages.join('')}</div>` : ''}
+${css || ''}${notes ? NOTE_CSS : ''}</style></head><body>
+<div id="srcs">${srcs}</div>${front ? `<div class="tail" id="front">${front}</div>` : ''}${ready}
 <script>
   var META = ${META};
   function __runFit() {
@@ -4389,45 +4499,50 @@ ${tail ? tail.css : ''}</style></head><body>
       var raw = blocksOf(el), withHd = raw.map(function(b){ return b.cloneNode(true); });
       var hd = document.createElement('div'); hd.className = 'sechd'; hd.textContent = el.dataset.title;
       if (withHd.length) { var w = document.createElement('div'); w.appendChild(hd); w.appendChild(withHd[0]); withHd[0] = w; } else withHd = [hd];
-      return { title: el.dataset.title, raw: raw, rawS: raw.map(sizeOf), hd: withHd, hdS: withHd.map(sizeOf) };
+      return { copy: +el.dataset.copy, title: el.dataset.title, raw: raw, rawS: raw.map(sizeOf), hd: withHd, hdS: withHd.map(sizeOf) };
     });
     document.getElementById('srcs').remove();
-    function makeSheet(titles, first, label) {
+    var many = secs.length > 1 || !!document.querySelector('.tail');
+    function makeSheet(titles, first, C) {
       var sh = document.createElement('div'); sh.className = 'sheet';
       sh.innerHTML = '<div class="page"><div class="pdf-hdr"><div><div class="pdf-hdr-title">Loyola Men&#39;s Volleyball</div><div class="pdf-hdr-sub"></div></div><div class="pdf-date"></div></div>' +
-        '<div class="pdf-filters"></div>' + (first && META.sessions ? '<div class="pdf-sessions"></div>' : '') +
-        (first && META.kpi ? '<div class="pdf-kpis"></div>' : '') + '<div class="page-body"></div></div>';
+        '<div class="pdf-filters"></div>' + (first && C.sessions ? '<div class="pdf-sessions"></div>' : '') +
+        (first && C.kpi ? '<div class="pdf-kpis"></div>' : '') + '<div class="page-body"></div>' + (META.notes ? '<div class="nb" style="height:200px"><div class="nl">Coach notes</div><div class="fld"></div></div>' : '') + '</div>';
       sh.querySelector('.pdf-hdr-sub').textContent = titles.join(', ');
-      sh.querySelector('.pdf-date').textContent = 'Generated ' + META.dateStr + (label ? ', ' + label : '');
-      sh.querySelector('.pdf-filters').innerHTML = META.filters;
-      if (first && META.sessions) sh.querySelector('.pdf-sessions').innerHTML = META.sessions;
-      if (first && META.kpi) sh.querySelector('.pdf-kpis').innerHTML = META.kpi;
+      sh.querySelector('.pdf-date').textContent = 'Generated ' + META.dateStr + (many ? ', Page 88 of 88' : '');     // room for the real number, filled in below
+      sh.querySelector('.pdf-filters').innerHTML = C.filters;
+      if (first && C.sessions) sh.querySelector('.pdf-sessions').innerHTML = C.sessions;
+      if (first && C.kpi) sh.querySelector('.pdf-kpis').innerHTML = C.kpi;
+      sh.dataset.copy = META.copies.indexOf(C);
       document.body.appendChild(sh);
       return { sheet: sh, page: sh.querySelector('.page'), body: sh.querySelector('.page-body') };
     }
+    var allSecs = secs;
+    META.copies.forEach(function(C, ci) {
+    var secs = allSecs.filter(function(x){ return x.copy === ci; });
     var avail = [true, false].map(function(first) {
-      var t = makeSheet(['x'], first, ''); var r = { w: t.body.clientWidth - 30, h: t.body.clientHeight - 14 }; t.sheet.remove(); return r;
+      var t = makeSheet(['x'], first, C); var r = { w: t.body.clientWidth - 30, h: t.body.clientHeight - 14 }; t.sheet.remove(); return r;
     });
     // Put consecutive reports on one page while everything still prints at >= 85% text size
-    var groups = [], cur = [0];
-    for (var i = 1; i < secs.length; i++) {
+    var groups = [], cur = [];
+    for (var i = 0; i < secs.length; i++) {
+      if (!cur.length) { cur = [i]; continue; }
       var trial = cur.concat([i]), sz = [];
       trial.forEach(function(k){ sz = sz.concat(secs[k].hdS); });
       var Av = avail[groups.length === 0 ? 0 : 1];
       if (bestFit(sz, Av.w, Av.h).s >= MIN_MERGE) cur = trial; else { groups.push(cur); cur = [i]; }
     }
-    groups.push(cur);
-    var tail = document.getElementById('tail'), tailN = tail ? tail.children.length : 0, pageN = groups.length + tailN;
+    if (cur.length) groups.push(cur);
     groups.forEach(function(g, gi) {
       var shared = g.length > 1, blocks = [], sizes = [];
       g.forEach(function(k){ blocks = blocks.concat(shared ? secs[k].hd : secs[k].raw); sizes = sizes.concat(shared ? secs[k].hdS : secs[k].rawS); });
-      var t = makeSheet(g.map(function(k){ return secs[k].title; }), gi === 0, pageN > 1 ? 'Page ' + (gi + 1) + ' of ' + pageN : '');
+      var t = makeSheet(g.map(function(k){ return secs[k].title; }), gi === 0, C);
       var page = t.page, body = t.body;
       function fitFor(W, H) { page.style.width = W + 'px'; page.style.height = H + 'px'; return bestFit(sizes, body.clientWidth - 30, body.clientHeight - 14); }
       var bP = fitFor(720, 960), bL = shared ? null : fitFor(960, 720);
       // Turn the page sideways only for a single very wide report: upright it would be shrunk
       // and leave most of the page empty, and sideways it prints clearly bigger.
-      var useL = !!bL && bP.s < 0.9 && bP.fill < 0.75 && bL.s > bP.s * 1.15;
+      var useL = !!bL && !META.notes && bP.s < 0.9 && bP.fill < 0.75 && bL.s > bP.s * 1.15;
       var best = useL ? bL : bP;
       if (useL) { t.sheet.classList.add('rot'); page.style.width = '960px'; page.style.height = '720px'; }
       else { page.style.width = '720px'; page.style.height = '960px'; }
@@ -4446,14 +4561,26 @@ ${tail ? tail.css : ''}</style></head><body>
       for (var it = 0; it < 10; it++) { var mid = (lo + hi) / 2; box.style.setProperty('--py', mid + 'px'); if (box.offsetHeight * best.s <= aH2) lo = mid; else hi = mid; }
       box.style.setProperty('--py', lo + 'px');
     });
+    var own = document.querySelector('.tail[data-copy="' + ci + '"]');
+    if (own) document.body.appendChild(own);      // its ready-made pages follow its fitted ones
+    });
     meas.remove();
-    if (tail) {
-      document.body.appendChild(tail);      // after the fitted pages
-      Array.prototype.forEach.call(tail.querySelectorAll('.pno'), function(el, i) { el.textContent = 'Page ' + (groups.length + i + 1) + ' of ' + pageN; });
-    }
+    // Page numbers, contents page, names of the note boxes
+    var all = Array.prototype.slice.call(document.querySelectorAll('.sheet, .tail .pg')), startOf = {};
+    all.forEach(function(el, i) {
+      var c = el.parentNode.dataset.copy || el.dataset.copy;
+      if (c !== undefined && !(c in startOf)) { startOf[c] = i + 1; el.id = 'copy' + c; }
+      var d = el.classList.contains('sheet') && el.querySelector('.pdf-date'), t = 'Page ' + (i + 1) + ' of ' + all.length;
+      if (d) d.textContent = 'Generated ' + META.dateStr + (all.length > 1 ? ', ' + t : '');
+      Array.prototype.forEach.call(el.querySelectorAll('.pno'), function(x) { x.textContent = t; });
+      Array.prototype.forEach.call(el.querySelectorAll('.fld'), function(x, k) { x.dataset.name = 'page' + (i + 1) + '_notes' + (k + 1); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.pgref'), function(x) { x.textContent = startOf[x.dataset.copy] || ''; });
+    if (META.fill) { __makeFillable(all); return; }
     setTimeout(function(){ window.print(); }, 150);
     window.onafterprint = function(){ window.close(); };
   }
+  ${fill ? _pdfFillScript() : ''}
   // Wait for the web fonts (or 2.5 s at most) so text is measured in its final font
   window.onload = function() {
     var ready = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
@@ -8350,14 +8477,15 @@ const SP_PDF_CSS = `  .top{display:flex;justify-content:space-between;align-item
   td{border-bottom:1px solid #ece9e2;text-align:right}
   .leg{font-size:7.5px;color:var(--text-muted);margin-top:auto}
 `;
-function _spPdfPages(name, B, pns, pageLbl) {       // two players per page; pageLbl(i) = page number text
+function _spPdfPages(name, B, pns, pageLbl, notes) {       // two players per page; pageLbl(i) = page number text
+  const per = notes ? 1 : 2;               // notes = one player per page with note boxes
   const season = document.getElementById('scout-season-filter')?.value || 'all';
   const dateStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
   const pages = [];
-  for (let i = 0; i < pns.length; i += 2) pages.push(pns.slice(i, i + 2));
+  for (let i = 0; i < pns.length; i += per) pages.push(pns.slice(i, i + per));
   const legend = `Attacks: kill = green line + dot, blocked = red line stopping at the net, dug / kept in play = blue open circle, error = red dashed line + x, black dot = where he hit from. Serves: ace = green dot, tough = blue open circle, passed = gray, error = red x. Their side on top, Loyola's side at the bottom.`;
   return pages.map((pg, i) => `<div class="pg xp"><div class="top"><b>${name} - Player scouting</b><span>${season === 'all' ? 'All seasons' : season} - ${spFilterLine()} - ${dateStr} - ${pageLbl(i)}</span></div>
-${pg.map(pn => _spPdfBlock(name, B, pn)).join('')}${pg.length < 2 ? '<div class="pb" style="border:none"></div>' : ''}<div class="leg">${legend}</div></div>`);
+${pg.map(pn => _spPdfBlock(name, B, pn)).join('')}${notes ? `<div class="nrow" style="height:230px">${noteBox('Tendencies', 'flex:1')}${noteBox('How we defend him', 'flex:1')}</div>${noteBox('Coach notes', 'height:220px')}` : '<div class="pb" style="border:none"></div>'.repeat(per - pg.length)}<div class="leg">${legend}</div></div>`);
 }
 function exportScoutPlayersPDF() {
   const name = scoutPF.opp; const B = spBase(name); if (!B) return;
@@ -8762,7 +8890,10 @@ function _stRotTables(name) {
   return t1 + t2;
 }
 
-function _scTeamPdf(name) {          // the Team report's PDF sections, filter line and tiles
+function _scTeamPdf(name, copy) {          // the Team report's PDF sections, filter line and tiles
+  // copy = { pass, label }: one copy of the full report. With a pass type, only the sections that follow the pass filter
+  // (no overview / rotation totals, no Pass & Hit).
+  const byPass = !!copy && copy.pass !== 'all';
   const os = DATA.opponent_stats?.[name], rs = DATA.opp_rotation_stats?.[name];
   if (!os || !rs) return null;
   const team = scAgg(name).team || {};
@@ -8781,19 +8912,19 @@ function _scTeamPdf(name) {          // the Team report's PDF sections, filter l
   // narrower bars so the 3 serve groups fit upright; long notes wrap instead of widening the page
   const slim = h => h.split('min-width:110px').join('min-width:72px')
     .split('font-size:12px;color:var(--text-muted);margin-bottom:10px">').join('font-size:12px;color:var(--text-muted);margin-bottom:10px;max-width:640px;white-space:normal">');
-  const sections = [
-    { title: `${name} - Overview and rotations`, html: _stRotTables(name) },
+  const sections = byPass && !P.sz ? [] : [
+    ...(byPass ? [] : [{ title: `${name} - Overview and rotations`, html: _stRotTables(name) }]),
     { title: `${name} - Setting breakdown`, html: key + slim(P.set) },
   ];
-  if (P.pz || P.sz) sections.push({ title: `${name} - Where they passed and set from (vs jump spin / vs float / total)`, html: slim((P.pz || '') + (P.sz || '')) });
+  if (P.pz || P.sz) sections.push({ title: `${name} - Where they passed and set from (vs jump spin / vs float / total)`, html: slim((byPass && copy.pass === 'T' ? '' : P.pz || '') + (P.sz || '')) });
   if (P.cross) sections.push({ title: `${name} - Where the pass went from each passing zone`, html: slim(P.cross) });
-  if (P.ph) sections.push({ title: `${name} - Pass & Hit (vs jump spin / vs float / total)`, html: slim(P.ph) });
+  if (P.ph && !byPass) sections.push({ title: `${name} - Pass & Hit (vs jump spin / vs float / total)`, html: slim(P.ph) });
   sections.docTitle = `${name} - Team scouting report`;
   const passLbl = (SC_PASS.find(p => p[0] === scoutF.pass) || [])[1] || 'All sets';
   const setterLbl = scoutF.setter === 'all' ? 'All setters' : `#${scoutF.setter} ${rs.setting?.names?.[scoutF.setter] || ''}`;
-  const filters = `<span><b>Opponent:</b> ${name}</span><span><b>Season:</b> ${season === 'all' ? 'All seasons' : season}</span>${scRZ() ? '<span><b>Situation:</b> RED ZONE ONLY (leader at 20+, 10+ in set 5, within 3)</span>' : ''}<span><b>Matches:</b> ${scFiltered() ? scFileList(name).filter(f => !scFiles || scFiles.has(f.fi)).map(scFileLabel).join(', ') : 'all ' + os.files}</span>`
+  const filters = `${copy ? `<span><b>Copy:</b> ${copy.label}</span>` : ''}<span><b>Opponent:</b> ${name}</span><span><b>Season:</b> ${season === 'all' ? 'All seasons' : season}</span>${scRZ() ? '<span><b>Situation:</b> RED ZONE ONLY (leader at 20+, 10+ in set 5, within 3)</span>' : ''}<span><b>Matches:</b> ${scFiltered() ? scFileList(name).filter(f => !scFiles || scFiles.has(f.fi)).map(scFileLabel).join(', ') : 'all ' + os.files}</span>`
     + `<span><b>Setting breakdown:</b> ${setterLbl}, ${scoutF.rot === 'all' ? 'all rotations' : 'Rotation ' + scoutF.rot}, ${passLbl}</span>` + slPdfLine(name);
-  return { sections, filters, sessionLine: '', kpiHTML: kpi,
+  return { sections, filters, sessionLine: '', kpiHTML: byPass ? '' : kpi,
     dateStr: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) };
 }
 function exportScoutTeamPDF() {
@@ -8804,30 +8935,107 @@ function exportScoutTeamPDF() {
 }
 
 // The whole scouting report in one PDF = Team report + Player scouting + Setter locations, nothing else (user, Dec 29,
-// 2026: no serve plan, no set starts and subs). Players = the ones checked in Player scouting, or everyone on the
-// scouting list when none are checked; setter maps = as chosen in Setter locations. Every tab's filters apply.
-function exportScoutReportPDF() {
-  const name = selectedOpp; if (!name) return;
-  const parts = _scTeamPdf(name); if (!parts) return;
-  if (scoutPF.opp !== name) buildScoutPlayers(name);          // sets the default choices for a tab not opened yet
+// 2026: no serve plan, no set starts and subs). Three choices in the header menu (srMenu): plain, with note boxes, full report.
+// Players = the ones checked in Player scouting, or everyone on the scouting list when none are checked; setter maps = as
+// chosen in Setter locations. Every tab's filters apply (the full report sets its own pass / red zone filters).
+function _srCss() {
+  const scope = (css, cls) => css.replace(/([^{}]+)\{/g, (m, sel) => sel.split(',').map(x => `\n  ${cls} ${x.trim()}`).join(',') + '{');
+  return scope(SP_PDF_CSS, '.xp') + scope(SM_PDF_CSS, '.xm') + `
+  .tail .pg{width:720px;height:960px;overflow:hidden;display:flex;flex-direction:column;margin:0 auto;background:#fff;page-break-after:always;break-after:page}
+  .tail:last-child .pg:last-child{page-break-after:auto;break-after:auto}
+  .tail .xp{gap:8px;font-size:9px} .tail .xm{gap:10px;align-items:center;font-size:16px}
+  @media screen{.tail .pg{margin:12px auto;box-shadow:0 2px 10px rgba(0,0,0,.35)}}
+`;
+}
+function _srInit(name) {                 // default choices for a tab that was not opened yet
+  if (scoutPF.opp !== name) buildScoutPlayers(name);
   if (scoutMap.opp !== name) buildScoutSetterMap(name);
+}
+function _srPages(name, notes) {         // player and setter pages
   const B = spBase(name), M = smBase(name), pno = () => '<span class="pno"></span>';
   const list = B ? spListed(name, B).map(p => p.pn) : [], checked = list.filter(pn => scoutPF.checked.includes(pn));
   const pns = checked.length ? checked : list;
-  const scope = (css, cls) => css.replace(/([^{}]+)\{/g, (m, sel) => sel.split(',').map(x => `\n  ${cls} ${x.trim()}`).join(',') + '{');
-  const css = scope(SP_PDF_CSS, '.xp') + scope(SM_PDF_CSS, '.xm') + `
-  #tail .pg{width:720px;height:960px;overflow:hidden;display:flex;flex-direction:column;margin:0 auto;background:#fff;page-break-after:always;break-after:page}
-  #tail .pg:last-child{page-break-after:auto;break-after:auto}
-  #tail .xp{gap:8px;font-size:9px} #tail .xm{gap:10px;align-items:center;font-size:16px}
-  #tail .pno{font-size:inherit}
-  @media screen{#tail .pg{margin:12px auto;box-shadow:0 2px 10px rgba(0,0,0,.35)}}
-`;
-  const pages = [...(pns.length ? _spPdfPages(name, B, pns, pno) : []), ...(M ? _smPdfPages(name, smGroups(M), pno) : [])];
-  parts.sections.docTitle = `${name} - Scouting report`;
-  if (pages.length) parts.tail = { css, pages };
+  return [...(pns.length ? _spPdfPages(name, B, pns, pno, notes) : []), ..._smPdfPages(name, M ? smGroups(M) : [], pno, notes)];
+}
+function _srWindow() {
   const win = window.open('', '_blank', 'width=1200,height=900');
-  if (!win) { alert('Please allow pop-ups for this page to export the PDF.'); return; }
-  _writePdf(win, parts);
+  if (!win) alert('Please allow pop-ups for this page to export the PDF.');
+  return win;
+}
+function exportScoutReportPDF(notes) {
+  const name = selectedOpp; if (!name) return;
+  const parts = _scTeamPdf(name); if (!parts) return;
+  _srInit(name);
+  parts.sections.docTitle = `${name} - Scouting report${notes ? ' with notes' : ''}`;
+  parts.pages = _srPages(name, notes);
+  const win = _srWindow(); if (!win) return;
+  _writePdf(win, { sections: parts.sections, copies: [parts], css: _srCss(), dateStr: parts.dateStr, notes, fill: notes ? parts.sections.docTitle.replace(/[\\/:*?"<>|]+/g, ' ') + '.pdf' : '' });
+}
+
+// Full report for offline use (user, Dec 29, 2026): Total and Red zone, each with every pass and then in system, out of system,
+// FBSO and transition = 10 copies of the Team report + Setter locations only (no player report)
+const SR_COPIES = [
+  ['all', 'All passes', 'Every set and attack. Also has rotation totals, receiving and Pass & Hit.'],
+  ['insys', 'In system', 'Perfect and good passes (coded # and +)'],
+  ['oos', 'Out of system', 'Poor passes and overpasses (coded - and /)'],
+  ['fb', 'FBSO (first-ball sideout)', 'Their first set and attack after receiving serve, off any pass'],
+  ['T', 'Transition', 'Every set and attack after the first ball of the rally'],
+];
+function exportScoutFullPDF() {
+  const name = selectedOpp; if (!name || !DATA.opp_rotation_stats?.[name]) return;
+  _srInit(name);
+  const win = _srWindow(); if (!win) return;
+  const rzEl = document.getElementById('scout-rz-filter'), keep = { rz: rzEl.value, F: scoutF, M: scoutMap };
+  const copies = [], blocks = [];
+  let dateStr = '';
+  try {
+    for (const [rz, bucket] of [['all', 'Total'], ['rz', 'Red zone']]) {
+      rzEl.value = rz;
+      const rows = SR_COPIES.map(([pass, lbl, def]) => {
+        const copy = { pass, label: `${bucket}, ${lbl}` };
+        scoutF = { opp: name, setter: 'all', rot: 'all', pass };
+        scoutMap = Object.assign({}, keep.M, { rot: 'all', pass });
+        const parts = _scTeamPdf(name, copy) || { sections: [] };
+        const M = smBase(name), maps = (M ? smGroups(M) : []).filter(g => g.rows.length);
+        parts.pages = _smPdfPages(name, maps, () => `${copy.label} - <span class="pno"></span>`);
+        dateStr = parts.dateStr || dateStr;
+        const some = maps.length || (parts.sections.length && (pass !== 'all' || scAgg(name).team));
+        if (!some) return `<tr><td>${lbl}</td><td>${def}</td><td>No data</td></tr>`;
+        copies.push(parts); const i = copies.length - 1;
+        return `<tr><td><a href="#copy${i}">${lbl}</a></td><td>${def}</td><td><a href="#copy${i}"><span class="pgref" data-copy="${i}"></span></a></td></tr>`;
+      }).join('');
+      blocks.push(`<h2>${bucket}</h2><p>${rz === 'rz' ? 'Only rallies where the leading team had 20 or more points (10 or more in set 5) and the teams were within 3.' : 'Every rally.'}</p><table><tr><th>Report</th><th>What it counts</th><th>Page</th></tr>${rows}</table>`);
+    }
+  } finally { rzEl.value = keep.rz; scoutF = keep.F; scoutMap = keep.M; }
+  if (!copies.length) { win.close(); alert('No data for this opponent with the current season and matches.'); return; }
+  const season = scSeason(), L = scFileList(name).filter(f => !scFiles || scFiles.has(f.fi));
+  const front = `<div class="pg ct"><div class="k">Loyola Men's Volleyball</div><h1>${name} - Full scouting report</h1>
+    <p>${dateStr} - ${season === 'all' ? 'All seasons' : season} - ${L.length} match${L.length === 1 ? '' : 'es'}: ${L.map(scFileLabel).join(', ')}${slLimited(name) ? ` - ${slLabel(name)}` : ''}</p>
+    ${blocks.join('')}
+    <p class="n">Medium passes (coded !) are in neither in system nor out of system, the same as on the dashboard. Rotation totals, receiving and Pass & Hit cannot be split by pass type, so they are only in the two all-pass reports.</p></div>`;
+  const css = _srCss() + `
+  .ct h1{font-family:var(--serif);font-size:26px;margin:2px 0 6px} .ct h2{font-family:var(--serif);font-size:17px;color:var(--maroon);margin:14px 0 2px} .ct .k{font-size:9px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase;color:var(--maroon)}
+  .ct p{font-size:10.5px;color:var(--text-muted);line-height:1.4} .ct table{border-collapse:collapse;width:100%;margin-top:6px} .ct th{font-size:9px;text-align:left;color:var(--text-muted);border-bottom:1px solid var(--text);padding:3px 4px}
+  .ct td{font-size:12px;padding:5px 4px;border-bottom:1px solid var(--rule)} .ct td:nth-child(2){color:var(--text-muted);font-size:10.5px} .ct td:first-child{font-weight:600;width:190px} .ct td:last-child,.ct th:last-child{text-align:right;width:60px} .ct a{color:inherit;text-decoration:none} .ct .n{margin-top:14px}
+`;
+  const sections = Object.assign([{}, {}], { docTitle: `${name} - Full scouting report` });
+  _writePdf(win, { sections, copies, css, front, dateStr });
+}
+let srOpen = false;
+function srToggle(ev) {
+  ev?.stopPropagation(); srOpen = !srOpen;
+  const p = document.getElementById('sr-panel'); if (p) p.style.display = srOpen ? 'block' : 'none';
+}
+document.addEventListener('click', () => { if (srOpen) srToggle(); });
+function srMenu() {
+  srOpen = false;
+  const opt = (fn, t, d) => `<button class="sr-opt" onclick="${fn}"><b>${t}</b><span>${d}</span></button>`;
+  return `<div id="sr-wrap"><button class="scout-back" onclick="srToggle(event)" title="Team report, player scouting and setter locations in one PDF">Export scouting report to PDF</button>
+    <div id="sr-panel" class="pp-panel" style="display:none">`
+    + opt('exportScoutReportPDF()', 'Plain PDF', 'Team report, player report and setter locations, with the filters you have set.')
+    + opt('exportScoutReportPDF(true)', 'PDF with note boxes', 'The same report with boxes to type in, or to write in by hand. One player per page.')
+    + opt('exportScoutFullPDF()', 'Full report for offline use', 'Team report and setter locations only: total and red zone, each with all passes, in system, out of system, FBSO and transition.')
+    + `<div class="pp-empty">Player report: the ones checked in Player scouting, or everyone on the scouting list if none are checked.</div></div></div>`;
 }
 
 const SM_PDF_CSS = `  .top{width:100%;display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid var(--text);padding:4px 2px}
@@ -8838,14 +9046,14 @@ const SM_PDF_CSS = `  .top{width:100%;display:flex;justify-content:space-between
   .sum{width:100%;font-size:11px}
   .key{width:100%;font-size:9px;color:var(--text-muted);display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:auto}
 `;
-function _smPdfPages(name, groups, pageLbl) {       // one map per page
+function _smPdfPages(name, groups, pageLbl, notes) {       // one map per page
   const season = document.getElementById('scout-season-filter')?.value || 'all';
   const dateStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
   const key = SC_CATS.map(c => `<span style="white-space:nowrap"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${SC_CAT_CLR[c]};margin-right:4px"></span><b>${SC_CAT_LBL[c]}</b> ${SC_CAT_CODES[c].join(', ')}</span>`).join('&nbsp;&nbsp; ');
   return groups.map((g, i) => `<div class="pg xm"><div class="top"><b>${name} - Setter locations</b><span>${season === 'all' ? 'All seasons' : season} - ${smFilterLine()} - ${dateStr} - ${pageLbl(i)}</span></div>
   <div class="ttl"><b>${g.title}</b><span style="font-size:10px;color:var(--text-muted)">Their court, seen from Loyola's side (net at the bottom). Darker box = sets from there more often.</span></div>
   <div class="sum">${g.rows.length ? smSummary(g.rows) : 'No sets with these filters.'}</div>
-  ${g.rows.length ? smCourt(g.rows, 690) : ''}
+  ${g.rows.length ? smCourt(g.rows, notes ? 580 : 690) : ''}${notes ? noteBox('Coach notes', 'flex:1') : ''}
   <div class="key">${key}</div></div>`);
 }
 function exportSetterMapPDF() {
@@ -9225,7 +9433,7 @@ function renderScoutDetail(name) {
           <p style="color:var(--text-muted);font-size:15px">${scFiltered() ? `${scSel.length} of ${os.files} scouted matches in view` : `${os.files} scouted file${os.files!==1?'s':''}, ${slLimited(name) ? slLabel(name) : fmt(os.actions) + ' total actions'}`}</p>
           </div>
         </div>
-        <button class="scout-back" onclick="exportScoutReportPDF()" title="Team report, player scouting and setter locations in one PDF, with the filters set in each. Players = the ones checked in Player scouting, or everyone on the scouting list if none are checked.">Export scouting report to PDF</button>
+        ${srMenu()}
       </div>
 
       <!-- Team report / Player scouting switch -->
