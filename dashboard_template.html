@@ -7924,8 +7924,8 @@ const SP_STYPE = { Q: 'Jump spin', M: 'Jump float', H: 'Float' };
 const SP_POS_ORDER = ['OH', 'OPP', 'MB', 'S', 'L', 'DS', 'Serve'];
 const POS_TAG_SC = { OH: 'OH', MB: 'MB', OPP: 'OPP', S: 'S', L: 'L', DS: 'DS', Serve: 'Serve sub' };
 const SP_PASS_ROWS = [['#', 'Perfect pass (#)', 'Perfect'], ['+', 'Good pass (+)', 'Good'], ['!', 'Medium pass (!)', 'Medium'], ['-/', 'Poor pass (- /)', 'Poor'], ['T', 'Transition', 'Transition']];
-const SP_RZONE = { 1: 'right back', 6: 'middle back', 5: 'left back', 9: 'right middle', 8: 'middle', 7: 'left middle', 2: 'right front', 3: 'middle front', 4: 'left front' };
-const SP_RZONE_ORDER = ['1', '6', '5', '9', '8', '7', '2', '3', '4'];
+// Passing table: three lanes for the players. Each back zone also takes the zone(s) in front of it, so the rows add up to the Total
+const SP_RLANES = [['5', 'Left side', ['5', '7', '4']], ['6', 'Middle', ['6', '8', '3']], ['1', 'Right side', ['1', '9', '2']]];
 const spXY = v => (typeof v === 'number' && v >= 0) ? [v % 100, Math.floor(v / 100)] : null;
 
 function setScoutView(v) {
@@ -8037,8 +8037,7 @@ function spStats(B, pn) {
   const R_ = O.filter(r => r[3] === 'R'), D_ = O.filter(r => r[3] === 'D'), BL = O.filter(r => r[3] === 'B'), E_ = O.filter(r => r[3] === 'E');
   const byPassA = spFilter(B, pn, 'ph').atk;
   const passRows = SP_PASS_ROWS.map(([k]) => [k, byPassA.filter(r => k.includes(r.pg))]);
-  const zones = SP_RZONE_ORDER.filter(z => R_.some(r => r[5] === z));
-  const recRows = [...zones.map(z => [z, R_.filter(r => r[5] === z)]), ['Total', R_]];
+  const recRows = [...SP_RLANES.map(([z, , zs]) => [z, R_.filter(r => zs.includes(String(r[5])))]), ['Total', R_]];
   return {
     A, S, k: cnt(A, '#'), e: cnt(A, '='), b: cnt(A, '/'), eff: effOf(A), effOf,
     rotRows: [1, 2, 3, 4, 5, 6].map(r => [r, byRotA.filter(x => x.rot === r)]),
@@ -8080,12 +8079,12 @@ function spRecTable(st, small) {
   const g = 'style="text-align:center;border-bottom:1px solid var(--border)' + (small ? ';padding:1px 3px' : '') + '"';
   const sub = `<th class="num" ${td}>Att</th><th class="num" ${td}>Rating</th><th class="num" ${td}>Err%</th>`;
   const head = `<tr><th ${td}></th><th colspan="3" ${g}>All serves</th><th colspan="3" ${g}>vs Jump spin</th><th colspan="3" ${g}>vs Float</th></tr>
-    <tr><th ${td}>${small ? 'Zone' : 'Where he passed'}</th>${sub}${sub}${sub}</tr>`;
+    <tr><th ${td}>Where he passed</th>${sub}${sub}${sub}</tr>`;
   const cells = a => `<td class="num" ${td}>${a.length || '-'}</td><td class="num" ${td}>${rt(a)}</td><td class="num" ${td}>${errP(a)}</td>`;
   const body = st.recRows.map(([z, a]) => {
     const Q = a.filter(r => r[7] === 'Q'), F = a.filter(r => r[7] === 'M' || r[7] === 'H');
     const tot = z === 'Total';
-    const lbl = tot ? '<b>Total</b>' : (small ? 'Zone ' + z : `Zone ${z} <span style="color:var(--text-muted);font-size:11px">${SP_RZONE[z] || ''}</span>`);
+    const lbl = tot ? '<b>Total</b>' : `${SP_RLANES.find(l => l[0] === z)[1]} <span style="color:var(--text-muted);font-size:${small ? '.9em' : '11px'}">${small ? z : 'zone ' + z}</span>`;
     return `<tr${tot ? ' style="border-top:1px solid var(--text)"' : ''}><td ${td}>${lbl}</td>${cells(a)}${cells(Q)}${cells(F)}</tr>`;
   }).join('');
   return `<table class="sp-table" style="width:100%">${head}${body}</table>`;
@@ -8145,7 +8144,7 @@ function spCard(name, B, pn) {
         <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Tough = Loyola passed it poorly or overpassed it.</div></div>
     </div>
     ${st.pass ? `<div style="margin-bottom:16px"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Passing - ${st.pass} serves received</div><div style="overflow-x:auto">${spRecTable(st)}</div>
-      <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Zones are on his side of the court. Rating = average pass on the ${rcvPassScale}-point scale (${rcvPassScale === '4' ? '# 4, + 3, ! 2' : '# 3, + and ! 2'}, - 1, / 0.5, error 0). Err% = passing errors (aces against him).</div></div>` : ''}
+      <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Left, middle and right are from his side, facing the net. Each one also counts the passes he took farther up: left = zones 5, 7, 4; middle = 6, 8, 3; right = 1, 9, 2. Rating = average pass on the ${rcvPassScale}-point scale (${rcvPassScale === '4' ? '# 4, + 3, ! 2' : '# 3, + and ! 2'}, - 1, / 0.5, error 0). Err% = passing errors (aces against him).</div></div>` : ''}
     ${st.ph.length ? `<div style="margin-bottom:16px;max-width:720px"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Pass &amp; Hit - attacking right after his own pass</div>${spPassHitTable(st)}
       <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Serve-receive only: his first-ball attacks off a set when he took the pass himself vs when someone else passed. FBSO% = kills on that swing, SO% = his team won the rally.</div></div>` : ''}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px">

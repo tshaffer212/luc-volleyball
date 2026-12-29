@@ -319,6 +319,10 @@ rating on the dashboard's `rcvPassScale`, error %) split all serves / vs jump sp
 (`spPassHitTable()`: his first-ball attacks off a set after his own pass vs when someone else passed, same
 rules as the Reports card; atk rows carry passer + rally won), and two charts (`spCourt()`).
 "Export checked to PDF (2 per page)" = `exportScoutPlayersPDF()`.
+- Passing table "Where he passed" = three rows for the players (user, Dec 29, 2026): Left side (zone 5) / Middle (6) /
+  Right side (1). `SP_RLANES`: left = 5+7+4, middle = 6+8+3, right = 1+9+2, computed from the passes themselves, so the
+  rows add up to the Total. Same table on the card, in the PDF and in the portal's scouting. Serve plan / setting views
+  still use the full zones. Backup: `archive/before-three-pass-zones-2026-12-29/`.
 - Data: `opp_rotation_stats[opp].players` from `compute_scout_players()` (see its docstring for row layouts).
 - Third view "Setter locations" (`buildScoutSetterMap()`, state `scoutMap`): their half court as the 9 DVW
   zones (seen from Loyola's side, net at the bottom: 1 6 5 / 9 8 7 / 2 3 4), each zone = the set distribution
