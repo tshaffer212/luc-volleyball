@@ -253,7 +253,7 @@ then maps it through `SETTER_ZONE_TO_ROT`. Sanity check: D-balls (X8/V8) land in
 
 - Team report PDF: "Export team report to PDF" (`exportScoutTeamPDF()`) feeds sections to the shared `_writePdf()`
   (each section fits one page; consecutive short ones merge; very wide ones print sideways): overview KPIs +
-  rotation tables (`_stRotTables()`), set starts / subs (cards forced to 980px so text wraps), setting
+  rotation tables (`_stRotTables()`), setting
   breakdown (`buildScoutSetting(name, true)` returns the pieces), where they passed / set from, pass-to-set
   grids, Pass & Hit. Uses the page's current Season and setting-breakdown filters. As many pages as needed.
 
@@ -312,11 +312,11 @@ Coach dashboard and player portal (scout_app.html). Built only from their serve-
 
 ### Scouting set starts and subs (5th report, Dec 29, 2026, user request)
 Fifth view in the scouting switch: "Set starts and subs" (`scoutView` = 'starts', `#scout-view-starts`,
-`buildScoutStartsTab(name)`), coach dashboard and player portal. Same three cards as the Team report section
-(`buildScoutStarts()`: Starting Rotation, Next Set, Substitutions During a Set) and the same filters. PDF "Export set
-starts and subs to PDF" (`exportScoutStartsPDF`); `_stStartsPdf(name)` = the print version, shared with the team PDF.
-The section also stays in the Team report and its PDF until the user says to take it out.
-Backup: `archive/before-set-starts-tab-2026-12-29/`.
+`buildScoutStartsTab(name)`), coach dashboard and player portal. Three cards
+(`buildScoutStarts()`: Starting Rotation, Next Set, Substitutions During a Set), same filters as the other views. PDF "Export set
+starts and subs to PDF" (`exportScoutStartsPDF`); `_stStartsPdf(name)` = the print version.
+Taken out of the Team report and its PDF the same day (user request): it lives only in this view.
+Backups: `archive/before-set-starts-tab-2026-12-29/`, `archive/before-team-report-starts-removed-2026-12-29/`.
 
 ### Scouting player tab ("Player scouting" view)
 The scouting detail has a "Team report | Player scouting" switch (`scoutView`, `setScoutView()`). Player
