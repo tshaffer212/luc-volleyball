@@ -334,8 +334,12 @@ rules as the Reports card; atk rows carry passer + rally won), and two charts (`
 "Export checked to PDF (2 per page)" = `exportScoutPlayersPDF()`.
 - Passing table "Where he passed" = three rows for the players (user, Dec 29, 2026): Left side (zone 5) / Middle (6) /
   Right side (1). `SP_RLANES`: left = 5+7+4, middle = 6+8+3, right = 1+9+2, computed from the passes themselves, so the
-  rows add up to the Total. Same table on the card, in the PDF and in the portal's scouting. Serve plan / setting views
-  still use the full zones. Backup: `archive/before-three-pass-zones-2026-12-29/`.
+  rows add up to the Total. Same table on the card, in the PDF and in the portal's scouting. Serve plan / setter
+  locations still use the full zones. Backup: `archive/before-three-pass-zones-2026-12-29/`.
+- Team report "Set distribution by where the pass went" and "Where the pass went from each passing zone" (user, Dec 29,
+  2026): where the setter set from = left / middle / right, each split on the net / off the net (`SC_SET_SPOTS`: left 4 |
+  5+7, middle 3 | 6+8, right 2 | 1+9). `.sc-cross` CSS keeps the three grids side by side with no scrolling at 1440px.
+  Backup: `archive/before-set-zones-three-2026-12-29/`.
 - Data: `opp_rotation_stats[opp].players` from `compute_scout_players()` (see its docstring for row layouts).
 - Third view "Setter locations" (`buildScoutSetterMap()`, state `scoutMap`): their half court as the 9 DVW
   zones (seen from Loyola's side, net at the bottom: 1 6 5 / 9 8 7 / 2 3 4), each zone = the set distribution

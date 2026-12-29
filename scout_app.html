@@ -548,6 +548,10 @@
                    font-weight: 600; border-bottom: 1px solid var(--text); }
   .data-table th:first-child { border-left: none; }
   .data-table th::after { color: var(--text-dim); }
+  /* scouting "where the pass went" grids: three fit side by side without scrolling */
+  .sc-cross .data-table th { font-size: 11px !important; letter-spacing: 0 !important; padding: 7px 5px !important; }
+  .sc-cross .data-table th:not([data-sort-dir])::after { content: none; }
+  .sc-cross .data-table td { padding: 8px 5px !important; }
   .data-table td { border-bottom: 1px solid var(--rule); color: var(--text); }
   .data-table tbody tr:nth-child(even) td { background: transparent; }
   .data-table tbody tr:hover td { background: var(--surface2); border-bottom-color: var(--rule); }
@@ -7648,10 +7652,6 @@ const SC_PASS = [
 const SC_PASS_ZONE = { '1': 'Zone 1, right back', '6': 'Zone 6, middle back', '5': 'Zone 5, left back',
   '7': 'Zone 7, left, mid-court', '8': 'Zone 8, middle, mid-court', '9': 'Zone 9, right, mid-court',
   '2': 'Zone 2, right front', '3': 'Zone 3, middle front', '4': 'Zone 4, left front' };
-const SC_SET_ZONE = { '3': 'Zone 3, middle front', '2': 'Zone 2, right front', '4': 'Zone 4, pushed across to the left',
-  '9': 'Zone 9, right side, off the net', '8': 'Zone 8, middle, off the net', '7': 'Zone 7, left side, off the net',
-  '1': 'Zone 1, deep right back', '6': 'Zone 6, deep middle back', '5': 'Zone 5, deep left back' };
-const SC_SET_ZONE_ORDER = ['3', '2', '4', '9', '8', '7', '1', '6', '5'];
 
 function setScoutF(k, v) { scoutF[k] = v; const el = document.getElementById('scout-setting'); if (el && scoutF.opp) el.innerHTML = buildScoutSetting(scoutF.opp); }
 
@@ -7926,6 +7926,8 @@ const POS_TAG_SC = { OH: 'OH', MB: 'MB', OPP: 'OPP', S: 'S', L: 'L', DS: 'DS', S
 const SP_PASS_ROWS = [['#', 'Perfect pass (#)', 'Perfect'], ['+', 'Good pass (+)', 'Good'], ['!', 'Medium pass (!)', 'Medium'], ['-/', 'Poor pass (- /)', 'Poor'], ['T', 'Transition', 'Transition']];
 // Passing table: three lanes for the players. Each back zone also takes the zone(s) in front of it, so the rows add up to the Total
 const SP_RLANES = [['5', 'Left side', ['5', '7', '4']], ['6', 'Middle', ['6', '8', '3']], ['1', 'Right side', ['1', '9', '2']]];
+// Where the setter set from: the same three lanes, each split into on the net (front zone) and off the net (the rest)
+const SC_SET_SPOTS = [['Left', 'on', ['4']], ['Left', 'off', ['5', '7']], ['Middle', 'on', ['3']], ['Middle', 'off', ['6', '8']], ['Right', 'on', ['2']], ['Right', 'off', ['1', '9']]];
 const spXY = v => (typeof v === 'number' && v >= 0) ? [v % 100, Math.floor(v / 100)] : null;
 
 function setScoutView(v) {
@@ -8828,17 +8830,19 @@ function buildScoutSetting(name, asParts) {   // asParts = return the pieces (te
 
   // -- Set distribution by where the pass went (setter's location) --
   const bySZ = group(rows, r => r[7]);
-  const szRows = SC_SET_ZONE_ORDER.filter(k => bySZ[k]).map(k => { const list = rows.filter(r => r[7] === k);
-    return `<tr><td style="font-weight:600;white-space:nowrap">${SC_SET_ZONE[k]}</td>${sgCells(list)}<td class="num">${pc(list.length, all.a)}</td></tr>`; }).join('');
+  const laneName = (l, z) => `${l} <span style="color:var(--text-muted);font-weight:400;font-size:.9em">${z}</span>`;
+  const szRows = SC_SET_SPOTS.filter(([, , zs]) => zs.some(k => bySZ[k])).map(([l, net, zs]) => { const list = rows.filter(r => zs.includes(r[7]));
+    return `<tr><td style="font-weight:600;white-space:nowrap">${laneName(`${l === 'Middle' ? l : l + ' side'}, ${net} the net`, (zs.length > 1 ? 'zones ' : 'zone ') + zs.join(', '))}</td>${sgCells(list)}<td class="num">${pc(list.length, all.a)}</td></tr>`; }).join('');
 
   // -- Where the pass went from each passing zone (first ball) --
-  const szUsed = SC_SET_ZONE_ORDER.filter(k => fbRows.some(r => r[7] === k));
+  const szUsed = fbRows.some(r => r[7]) ? SC_SET_SPOTS : [];
   const crossT = (src, title) => `<div><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">${title} <span style="font-weight:400;color:var(--text-muted)">(${src.length} passes)</span></div>`
-    + T(`<tr><th ${H}>Passed from</th>${szUsed.map(k => `<th class="num" ${H} title="${SC_SET_ZONE[k]}">Z${k}</th>`).join('')}<th class="num" ${H}>n</th></tr>`,
+    + T(`<tr><th ${H}></th>${['Left', 'Middle', 'Right'].map(l => `<th colspan="2" ${Hs('text-align:center;border-left:1px solid var(--border)')}>${l}</th>`).join('')}<th ${H}></th></tr>
+    <tr><th ${H}>Passed from</th>${szUsed.map(([, net, zs]) => `<th class="num" ${net === 'on' ? Hs('border-left:1px solid var(--border)') : H} title="${zs.length > 1 ? 'Zones' : 'Zone'} ${zs.join(', ')}">${net === 'on' ? 'On' : 'Off'}</th>`).join('')}<th class="num" ${H}>n</th></tr>`,
     pzOrder.map(pz => { const list = src.filter(r => r[5] === pz); const n = list.length;
-      return `<tr><td style="font-weight:600;white-space:nowrap">Zone ${pz}</td>${szUsed.map(k => { const c = list.filter(r => r[7] === k).length; const p = n ? c / n : 0;
+      return `<tr><td style="font-weight:600;white-space:nowrap">${(l => l ? laneName(l[1], 'zone ' + pz) : 'Zone ' + pz)(SP_RLANES.find(l => l[0] === pz))}</td>${szUsed.map(([, , zs]) => { const c = list.filter(r => zs.includes(r[7])).length; const p = n ? c / n : 0;
         return `<td class="num" style="background:rgba(122,0,38,${(p * 0.35).toFixed(2)});${p ? '' : 'color:var(--text-dim)'}">${c ? Math.round(p * 100) + '%' : '-'}</td>`; }).join('')}<td class="num">${n || '-'}</td></tr>`; }).join('')) + `</div>`;
-  const cross = pzOrder.length && szUsed.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px">${crossT(fbRows.filter(r => r[12] === 'spin'), 'vs Jump spin')}${crossT(fbRows.filter(r => r[12] === 'float'), 'vs Float')}${crossT(fbRows, 'Total')}</div>` : '';
+  const cross = pzOrder.length && szUsed.length ? `<div class="sc-cross" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px">${crossT(fbRows.filter(r => r[12] === 'spin'), 'vs Jump spin')}${crossT(fbRows.filter(r => r[12] === 'float'), 'vs Float')}${crossT(fbRows, 'Total')}</div>` : '';
 
   const passLbl = (SC_PASS.find(p => p[0] === scoutF.pass) || [])[1];
   const filtLbl = `${scoutF.setter === 'all' ? 'All setters' : nm(scoutF.setter)}, ${scoutF.rot === 'all' ? 'all rotations' : 'Rotation ' + scoutF.rot}, ${passLbl}`;
@@ -8852,9 +8856,9 @@ function buildScoutSetting(name, asParts) {   // asParts = return the pieces (te
       T(`<tr><th ${H}>Rot</th><th class="num" ${H}>Sets</th><th ${H}>Set distribution</th>${ATK_HEAD}<th ${H}>Top sets</th></tr>`, rotRows));
   P.pz = card('Set Distribution by Where the Pass Was Taken', `First-ball sets only, split by the serve they passed, ${filtLbl}${scoutF.pass === 'T' ? ' - pick a pass type (transition has no serve-receive pass)' : ''}`,
       pzRows ? T(sgHead('Pass taken in'), pzRows) : '<div class="empty">No first-ball sets for these filters.</div>');
-  P.sz = card('Set Distribution by Where the Pass Went', `Zone the setter set from (a good pass usually lands in zone 2-3; 7/8/9 = off the net; 1/6/5 = deep), ${filtLbl}. vs Jump spin / vs Float count first-ball sets only; Total = every set in these filters (incl. transition).`,
+  P.sz = card('Set Distribution by Where the Pass Went', `Side of their court the setter set from, facing the net. On the net = the front zones (4, 3, 2); off the net = everything behind them, deep passes included. ${filtLbl}. vs Jump spin / vs Float count first-ball sets only; Total = every set in these filters (incl. transition).`,
       szRows ? T(sgHead('Setter set from', `<th class="num" ${H}>Share</th>`), szRows) : '<div class="empty">No set locations coded.</div>');
-  const crossSub = `First-ball passes, % of passes from that zone that the setter played from each zone (Z = zone he set from), vs jump spin / vs float / total, ${filtLbl}`;
+  const crossSub = `First-ball passes, % of passes from that zone that the setter played from each spot. On = on the net (left 4, middle 3, right 2); Off = off the net (left 5 + 7, middle 6 + 8, right 1 + 9), vs jump spin / vs float / total, ${filtLbl}`;
   P.cross = cross ? card('Where the Pass Went From Each Passing Zone', crossSub, cross) : '';
   P.crossPdf = cross ? `<h3>Where the Pass Went From Each Passing Zone</h3>` + card('', crossSub, cross) : '';   // PDF: heading stays with the 3 grids
   P.ph = buildScoutPassHit(st, fileOk, nm, name);
