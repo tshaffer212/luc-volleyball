@@ -310,6 +310,14 @@ Coach dashboard and player portal (scout_app.html). Built only from their serve-
 - Harness views: scout_UCSD_serve, _serve_files2, _serve_rz, _serve_portal (fails if "Our servers" shows with
   SCOUT_APP), pdf_serve_plan. Mockup: `Volley App/mockups/serve_plan_lewis.html`. Same in the engine template.
 
+### Scouting set starts and subs (5th report, Dec 29, 2026, user request)
+Fifth view in the scouting switch: "Set starts and subs" (`scoutView` = 'starts', `#scout-view-starts`,
+`buildScoutStartsTab(name)`), coach dashboard and player portal. Same three cards as the Team report section
+(`buildScoutStarts()`: Starting Rotation, Next Set, Substitutions During a Set) and the same filters. PDF "Export set
+starts and subs to PDF" (`exportScoutStartsPDF`); `_stStartsPdf(name)` = the print version, shared with the team PDF.
+The section also stays in the Team report and its PDF until the user says to take it out.
+Backup: `archive/before-set-starts-tab-2026-12-29/`.
+
 ### Scouting player tab ("Player scouting" view)
 The scouting detail has a "Team report | Player scouting" switch (`scoutView`, `setScoutView()`). Player
 scouting = a checklist of the opponent's players (`scoutPF.checked`), filters (rotation, set type, first ball /

@@ -8604,6 +8604,33 @@ function exportServePlanPDF() {
     dateStr: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) });
 }
 
+// =========================== SCOUTING: SET STARTS AND SUBS (5th report) ===========================
+// Its own tab and one-section PDF. Same cards as the Team report section (buildScoutStarts), same filters.
+function buildScoutStartsTab(name) {
+  return `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px"><div style="font-size:13px;color:var(--text-muted)">How they start sets, what they change after losing or winning a set, and who they sub in and when.</div>
+    <button class="scout-back" onclick="exportScoutStartsPDF()" title="Set starts and substitutions as a PDF, with the filters shown on the page">Export set starts and subs to PDF</button></div>`
+    + buildScoutStarts(name);
+}
+// Print version: fixed-width cards so long text wraps instead of stretching the page
+function _stStartsPdf(name) {
+  return buildScoutStarts(name)
+    .split('<div class="card-sm" style="padding:18px 20px;margin-bottom:18px">').join('<div class="card-sm" style="padding:10px 12px;margin-bottom:12px;width:980px;white-space:normal">')
+    .split('<table class="data-table" style="width:100%">').join('<table class="data-table" style="width:100%;white-space:normal">');
+}
+function exportScoutStartsPDF() {
+  const name = selectedOpp; if (!name) return;
+  const season = scSeason();
+  const filters = `<span><b>Opponent:</b> ${name}</span><span><b>Season:</b> ${season === 'all' ? 'All seasons' : season}</span>`
+    + `<span><b>Matches:</b> ${scFiles ? scFileList(name).filter(f => scFiles.has(f.fi)).map(scFileLabel).join(', ') : 'all'}</span>`
+    + `<span><b>Situation:</b> ${scRZ() ? 'red zone only (substitutions; set starts use every set)' : 'all rallies'}</span>`;
+  const sections = [{ title: `${name} - Set starts and substitutions`, html: _stStartsPdf(name) }];
+  sections.docTitle = `${name} - Set starts and substitutions`;
+  const win = window.open('', '_blank', 'width=1200,height=900');
+  if (!win) { alert('Please allow pop-ups for this page to export the PDF.'); return; }
+  _writePdf(win, { sections, filters, sessionLine: '', kpiHTML: '',
+    dateStr: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) });
+}
+
 function _stRotTables(name) {
   const rots = scAgg(name).rotations || {};
   const cats = ['Left', 'Quick', 'Right', 'Dball', 'BIC'];
@@ -8646,10 +8673,7 @@ function exportScoutTeamPDF() {
   // Setting breakdown as shown on the page (current filters), split into setting / passing parts
   const parts = buildScoutSetting(name, true);
   const P = typeof parts === 'string' ? { set: parts } : parts;
-  // set starts / subs: fixed-width cards so long text wraps instead of stretching the page
-  const starts = buildScoutStarts(name)
-    .split('<div class="card-sm" style="padding:18px 20px;margin-bottom:18px">').join('<div class="card-sm" style="padding:10px 12px;margin-bottom:12px;width:980px;white-space:normal">')
-    .split('<table class="data-table" style="width:100%">').join('<table class="data-table" style="width:100%;white-space:normal">');
+  const starts = _stStartsPdf(name);
   const key = `<div style="font-size:9px;color:var(--text-muted);margin:2px 0 8px;white-space:normal;max-width:680px">Colors: ${SC_CATS.map(c => `<span style="white-space:nowrap"><span style="display:inline-block;width:8px;height:8px;border-radius:1px;margin-right:3px;background:${SC_CAT_CLR[c]}"></span><b>${SC_CAT_LBL[c]}</b> ${SC_CAT_CODES[c].join(', ')}</span>`).join(', ')}</div>`;
 
   // narrower bars so the 3 serve groups fit upright; long notes wrap instead of widening the page
@@ -9068,7 +9092,7 @@ function renderScoutDetail(name) {
       <!-- Team report / Player scouting switch -->
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px">
       <div style="display:flex;gap:0;border:1px solid var(--text);border-radius:4px;overflow:hidden;width:max-content">
-        ${[['team', 'Team report'], ['players', 'Player scouting'], ['setmap', 'Setter locations'], ['serve', 'Serve plan']].map(([v, l]) => `<button onclick="setScoutView('${v}')" style="padding:8px 18px;font-size:14px;font-weight:600;border:none;cursor:pointer;background:${scoutView === v ? 'var(--maroon)' : 'transparent'};color:${scoutView === v ? '#fff' : 'var(--text)'}">${l}</button>`).join('')}
+        ${[['team', 'Team report'], ['players', 'Player scouting'], ['setmap', 'Setter locations'], ['serve', 'Serve plan'], ['starts', 'Set starts and subs']].map(([v, l]) => `<button onclick="setScoutView('${v}')" style="padding:8px 18px;font-size:14px;font-weight:600;border:none;cursor:pointer;background:${scoutView === v ? 'var(--maroon)' : 'transparent'};color:${scoutView === v ? '#fff' : 'var(--text)'}">${l}</button>`).join('')}
       </div>
       <div style="display:flex;align-items:center;gap:8px"><span style="font-size:13px;color:var(--text-muted)">Matches</span>${scFilesPicker(name)}</div>
       ${scoutView === 'team' ? `<button class="scout-back" onclick="exportScoutTeamPDF()" title="Team report as a PDF, with the filters shown on the page">Export team report to PDF</button>` : ''}
@@ -9077,6 +9101,7 @@ function renderScoutDetail(name) {
       <div id="scout-view-players" style="display:${scoutView === 'players' ? '' : 'none'}">${scoutView === 'players' ? buildScoutPlayers(name) : ''}</div>
       <div id="scout-view-setmap" style="display:${scoutView === 'setmap' ? '' : 'none'}">${scoutView === 'setmap' ? buildScoutSetterMap(name) : ''}</div>
       <div id="scout-view-serve" style="display:${scoutView === 'serve' ? '' : 'none'}">${scoutView === 'serve' ? buildScoutServePlan(name) : ''}</div>
+      <div id="scout-view-starts" style="display:${scoutView === 'starts' ? '' : 'none'}">${scoutView === 'starts' ? buildScoutStartsTab(name) : ''}</div>
       <div id="scout-view-team" style="display:${scoutView === 'team' ? '' : 'none'}">
 
       <!-- Team Metrics Strip -->
