@@ -8352,8 +8352,38 @@ function spFilterLine() {
     F.ph === 'all' ? 'all attacks' : F.ph === 'F' ? 'first ball only' : 'transition only', F.st === 'all' ? 'all serves' : (SP_STYPE[F.st] || F.st) + ' serves'].join(', ');
 }
 
+// Setters' player reports (user, Dec 30, 2026): where he sets the ball, by situation / pass and in each rotation.
+// His own sets that were attacked (setting.sets rows); follows the page filters and the player-tab filters, except the one a table splits by
+const SP_SIT = [['fb', 'FBSO (first ball)', 'FBSO'], ['insys', 'In system (# +)', 'In system'], ['#', 'Perfect (#)', 'Perfect'], ['+', 'Good (+)', 'Good'], ['!', 'Medium (!)', 'Medium'], ['oos', 'Out of system (- /)', 'Out of sys'], ['T', 'Transition', 'Transition']];
+function spSets(name, pn, skip) {
+  const M = smBase(name), F = scoutPF;
+  return (M ? M.rows : []).filter(r => r[2] === pn && (skip === 'rot' || F.rot === 'all' || String(r[1]) === String(F.rot)) && (F.set === 'all' || scCombo(r[8]) === F.set)
+    && (skip === 'ph' || F.ph === 'all' || (F.ph === 'T') === (r[4] === 'T')));
+}
+function spSetTable(rows, first, lbls, small) {   // rows = [label, sets, bold]
+  const pad = small ? 'padding:1px 3px' : 'padding:5px 7px';
+  const tint = c => { const h = SC_CAT_CLR[c]; return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(','); };
+  const body = rows.map(([lbl, a, bold]) => {
+    const n = a.length, c = ev => a.filter(r => r[10] === ev).length, k = c('#'), w = bold ? ';font-weight:700' : '';
+    return `<tr><td style="${pad}${w};white-space:nowrap">${lbl}</td><td class="num" style="${pad}${w}">${n || '-'}</td>`
+      + SC_CATS.map(x => { const m = a.filter(r => r[9] === x).length, sh = n ? m / n : 0; return `<td class="num" style="${pad}${w}${m ? `;background:rgba(${tint(x)},${(0.08 + sh * 0.6).toFixed(2)})` : ''}">${m ? Math.round(sh * 100) + '%' : '-'}</td>`; }).join('')
+      + `<td class="num" style="${pad}${w}">${n ? fmtEff3((k - c('=') - c('/')) / n) : '-'}</td>${lbls ? `<td class="num" style="${pad}${w}">${n ? Math.round(k / n * 100) + '%' : '-'}</td>` : ''}</tr>`;
+  }).join('');
+  const th = (t, l) => `<th${l ? '' : ' class="num"'} style="${pad};white-space:nowrap">${t}</th>`;
+  return `<table class="sp-table${lbls ? '' : ' stn'}" style="width:100%"><tr>${th(first, 1)}${th('Sets')}${SC_CATS.map(c => th(SM_CAT_SHORT[c])).join('')}${th('Eff')}${lbls ? th('K%') : ''}</tr>${body}</table>`;
+}
+function spSetSitRows(name, pn) {
+  const a = spSets(name, pn, 'ph');
+  return [['All sets', a, 1], ...SP_SIT.map(([k, l]) => [l, a.filter(r => smPassOk(r[4], k))])];
+}
+function spSetRotRows(name, pn, rot, small) {     // one rotation: all his sets there, then by situation
+  const a = spSets(name, pn, 'rot').filter(r => String(r[1]) === String(rot));
+  return [[(small ? 'Rot ' : 'Rotation ') + rot, a, 1], ...SP_SIT.filter(([k]) => ['insys', '!', 'oos', 'T'].includes(k)).map(([k, l, sh]) => [small ? sh : l, a.filter(r => smPassOk(r[4], k))])];
+}
+const SP_SET_NOTE = 'His sets that were attacked. % = share of the sets in that row; Eff = his hitters off those sets. FBSO = every first ball, whatever the pass. Medium passes are in neither in system nor out of system.';
+
 function spCard(name, B, pn) {
-  const st = spStats(B, pn);
+  const st = spStats(B, pn), isS = B.pos[pn] === 'S';
   const nm = B.names[pn] || '';
   const pos = B.pos[pn];
   const stat = (l, v) => `<div style="min-width:54px"><div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px">${l}</div><div style="font-family:var(--serif,Georgia,serif);font-size:22px;font-weight:700;line-height:1.15">${v}</div></div>`;
@@ -8369,14 +8399,21 @@ function spCard(name, B, pn) {
         ${st.pass ? stat('Passes', st.pass) + stat('Pass rtg', st.passRating === null ? '-' : st.passRating.toFixed(2)) : ''}${st.digs ? stat('Digs', st.digs) : ''}${st.blocks ? stat('Blocks', st.blocks) : ''}${pos === 'S' && st.sets ? stat('Sets', st.sets) : ''}
       </div>
     </div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-bottom:16px">
+    ${isS ? `<div style="margin-bottom:16px"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Setting - where he sets, by pass and situation</div><div style="overflow-x:auto">${spSetTable(spSetSitRows(name, pn), 'Situation', 1)}</div></div>
+    <div style="margin-bottom:16px"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Setting - where he sets in each rotation</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(480px,1fr));gap:14px 22px">${[1, 2, 3, 4, 5, 6].map(r => `<div style="overflow-x:auto">${spSetTable(spSetRotRows(name, pn, r), '', 1)}</div>`).join('')}</div>
+      <div style="font-size:11px;color:var(--text-muted);margin-top:6px">${SP_SET_NOTE}</div></div>
+` : ''}${isS && st.A.length < 30 ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-bottom:16px">
+      <div><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Attacking</div>${spAtkTable([['', st.A]], st.eff, () => 'His own attacks')}</div>
+      <div><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Serving</div>${spSrvTable(st)}</div>
+    </div>` : `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-bottom:16px">
       <div><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Attack by rotation</div>${spAtkTable(st.rotRows, st.eff, r => 'Rotation ' + r)}</div>
       <div><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Attack by set type</div>${spAtkTable(st.setRows, st.eff, c => `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:${SC_CAT_CLR[SC_CODE_CAT[c] || 'Other']}"></span><b>${c}</b> <span style="color:var(--text-muted);font-size:11px">${c === 'Other' ? 'other codes' : (COMBO_NAMES[c] || '')}</span>`)}</div>
       <div><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Attack by pass before the set</div>${spAtkTable(st.passRows, st.eff, k => SP_PASS_ROWS.find(x => x[0] === k)[1])}
         <div style="font-size:11px;color:var(--text-muted);margin-top:6px">First-ball attacks by how well his team passed the serve; transition = every later attack in the rally.</div></div>
       <div><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Serving</div>${spSrvTable(st)}
         <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Tough = Loyola passed it poorly or overpassed it.</div></div>
-    </div>
+    </div>`}
     ${st.pass ? `<div style="margin-bottom:16px"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Passing - ${st.pass} serves received</div><div style="overflow-x:auto">${spRecTable(st)}</div>
       <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Left, middle and right are from his side, facing the net. Each one also counts the passes he took farther up: left = zones 5, 7, 4; middle = 6, 8, 3; right = 1, 9, 2. Rating = average pass on the 4-point scale: ${SC_PASS_KEY}. Err% = passing errors (aces against him).</div></div>` : ''}
     ${st.ph.length ? `<div style="margin-bottom:16px"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Pass &amp; Hit - attacking right after his own pass</div><div style="overflow-x:auto">${spPassHitTable(st)}</div>
@@ -8455,16 +8492,21 @@ function _spPdfBlock(name, B, pn, notes) {
   const pos = B.pos[pn];
   const pc = (n, d) => d ? Math.round(n / d * 100) + '%' : '-';
   const setLbl = c => `<span style="display:inline-block;width:7px;height:7px;border-radius:1px;margin-right:4px;background:${SC_CAT_CLR[SC_CODE_CAT[c] || 'Other']}"></span>${c}`;
-  return `<div class="pb${notes ? ' pbn' : ''}">
+  const cs = notes ? (pos === 'S' ? 0.683 : 6 / 7) : 1;      // chart size: smaller next to note boxes, smallest for setters (longer tables, three boxes)
+  const isS = pos === 'S', rotT = r => spSetTable(spSetRotRows(name, pn, r, 1), '', 0, 1), gap = '<div style="height:5px"></div>';
+  // setters: where he sets instead of the attack / passing tables (his attacks: total and top 5 set types; his passes are in the line at the top)
+  const setter = () => `${spSetTable(spSetSitRows(name, pn), 'Where he sets', 1, 1)}${gap}<div class="tc"><div>${[1, 2, 3].map(rotT).join('<div style="height:3px"></div>')}</div><div>${[4, 5, 6].map(rotT).join('<div style="height:3px"></div>')}</div></div>
+        ${gap}<div class="tc"><div>${spAtkTable([['', st.A], ...st.setRows.slice(0, 5)], st.eff, c => c ? setLbl(c) : '<b>His attacks</b>', 1)}</div><div>${spSrvTable(st, 1)}</div></div>`;
+  return `<div class="pb${notes ? ' pbn' : ''}${isS ? ' pbs' : ''}">
     <div class="ph"><div><b>#${pn} ${B.names[pn] || ''}</b>${pos ? `<span class="tag">${POS_TAG_SC[pos] || pos}</span>` : ''}</div>
       <span>${st.A.length} att, ${st.k} K, ${st.e} E, ${st.b} BLK, Eff ${st.A.length ? fmtEff3(st.eff) : '-'}, K% ${pc(st.k, st.A.length)} - ${st.S.length} serves, ${st.aces} aces, ${st.serr} err${st.pass ? ` - ${st.pass} passes, ${st.passRating === null ? '-' : st.passRating.toFixed(2)} rating` : ''}</span></div>
     <div class="pc">
-      <div class="pt"><div class="tc"><div>${spAtkTable(st.rotRows, st.eff, r => 'Rot ' + r, 1)}<div style="height:5px"></div>${st.A.length ? spAtkTable(st.passRows, st.eff, k => SP_PASS_ROWS.find(x => x[0] === k)[2], 1) : ''}</div>
+      <div class="pt">${isS ? setter() : `<div class="tc"><div>${spAtkTable(st.rotRows, st.eff, r => 'Rot ' + r, 1)}<div style="height:5px"></div>${st.A.length ? spAtkTable(st.passRows, st.eff, k => SP_PASS_ROWS.find(x => x[0] === k)[2], 1) : ''}</div>
         <div>${spAtkTable(st.setRows.slice(0, 8), st.eff, setLbl, 1)}<div style="height:5px"></div>${spSrvTable(st, 1)}</div></div>
-        ${st.pass ? `<div style="height:5px"></div>${spRecTable(st, 1)}` : ''}${st.ph.length ? `<div style="height:5px"></div>${spPassHitTable(st, 1)}` : ''}</div>
-      ${notes ? '<div class="pr">' : ''}<div class="pg2"><div>${st.A.length ? spCourt(st.A, notes ? 144 : 168, notes ? 216 : 252, notes ? 19 : 22) : '<div class="none">No attacks</div>'}<div class="cap">Attacking (${st.A.length})</div></div>
-        <div>${st.S.length ? spCourt(st.S, notes ? 103 : 120, notes ? 216 : 252, 0) : '<div class="none">No serves</div>'}<div class="cap">Serving (${st.S.length})</div></div></div>${notes ? noteBox('Coach notes', 'flex:1') + '</div>' : ''}
-    </div>${notes ? `<div class="nrow">${noteBox('Tendencies', 'flex:1')}${noteBox('How we defend him', 'flex:1')}</div>` : ''}</div>`;
+        ${st.pass ? `<div style="height:5px"></div>${spRecTable(st, 1)}` : ''}${st.ph.length ? `<div style="height:5px"></div>${spPassHitTable(st, 1)}` : ''}`}</div>
+      ${notes ? '<div class="pr">' : ''}<div class="pg2"><div>${st.A.length ? spCourt(st.A, cs * 168, cs * 252, cs * 22) : '<div class="none">No attacks</div>'}<div class="cap">Attacking (${st.A.length})</div></div>
+        <div>${st.S.length ? spCourt(st.S, cs * 120, cs * 252, 0) : '<div class="none">No serves</div>'}<div class="cap">Serving (${st.S.length})</div></div></div>${notes ? noteBox('Coach notes', 'flex:1') + (isS ? noteBox('Tendencies', 'flex:1') + noteBox('How we defend him', 'flex:1') : '') + '</div>' : ''}
+    </div>${notes && !isS ? `<div class="nrow">${noteBox('Tendencies', 'flex:1')}${noteBox('How we defend him', 'flex:1')}</div>` : ''}</div>`;
 }
 const SP_PDF_CSS = `  .top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid var(--text);padding:4px 2px}
   .top b{font-size:9px;letter-spacing:1.3px;text-transform:uppercase;color:var(--maroon)}
@@ -8491,6 +8533,12 @@ const SP_PDF_CSS = `  .top{display:flex;justify-content:space-between;align-item
   .pbn .none{width:103px;height:216px}
   .pbn td,.pbn th{padding-top:.5px!important;padding-bottom:.5px!important;line-height:1.2}
   .pbn .nrow{flex:1;min-height:0}
+  .pbs td,.pbs th{padding-top:.5px!important;padding-bottom:.5px!important;line-height:1.2}
+  .pbs .stn{table-layout:fixed} .pbs .stn td,.pbs .stn th{padding-left:1px!important;padding-right:1px!important} .pbs .stn td{font-size:7.8px} .pbs .stn th{font-size:6.2px;letter-spacing:0;text-transform:none}
+  .pbs:not(.pbn) .stn td{font-size:7.4px}
+  .pbs .stn th:first-child{width:42px} .pbs .stn th:last-child{width:23px}
+  .pbs.pbn .pr{width:236px;flex:none} .pbs.pbn .pg2{justify-content:space-around} .pbs.pbn .none{height:172px;width:82px}
+  .pbs.pbn .pc{flex:1} .pbs.pbn .pr .nb{min-height:0}
 `;
 function _spPdfPages(name, B, pns, pageLbl, notes) {       // two players per page; pageLbl(i) = page number text; notes = with note boxes
   const per = 2;
@@ -8498,7 +8546,7 @@ function _spPdfPages(name, B, pns, pageLbl, notes) {       // two players per pa
   const dateStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
   const pages = [];
   for (let i = 0; i < pns.length; i += per) pages.push(pns.slice(i, i + per));
-  const legend = `Attacks: kill = green line + dot, blocked = red line stopping at the net, dug / kept in play = blue open circle, error = red dashed line + x, black dot = where he hit from. Serves: ace = green dot, tough = blue open circle, passed = gray, error = red x. Their side on top, Loyola's side at the bottom. Pass & Hit (serve receive only): passed & hit = he took the pass, then hit the first set; didn't pass = someone else passed. FBSO% = kill on that swing, SO% = they won the rally, Err% = errors + blocked, Pass = his pass average on those swings (4-point scale), Eff chg = passed & hit minus didn't pass.`;
+  const legend = `Attacks: kill = green line + dot, blocked = red line stopping at the net, dug / kept in play = blue open circle, error = red dashed line + x, black dot = where he hit from. Serves: ace = green dot, tough = blue open circle, passed = gray, error = red x. Their side on top, Loyola's side at the bottom. Pass & Hit (serve receive only): passed & hit = he took the pass, then hit the first set; didn't pass = someone else passed. FBSO% = kill on that swing, SO% = they won the rally, Err% = errors + blocked, Pass = his pass average on those swings (4-point scale), Eff chg = passed & hit minus didn't pass.${pns.some(p => B.pos[p] === 'S') ? ' Setters: h' + SP_SET_NOTE.slice(1) : ''}`;
   return pages.map((pg, i) => `<div class="pg xp"><div class="top"><b>${name} - Player scouting</b><span>${season === 'all' ? 'All seasons' : season} - ${spFilterLine()} - ${dateStr} - ${pageLbl(i)}</span></div>
 ${pg.map(pn => _spPdfBlock(name, B, pn, notes)).join('')}${'<div class="pb" style="border:none"></div>'.repeat(per - pg.length)}<div class="leg">${legend}</div></div>`);
 }
@@ -8968,7 +9016,7 @@ function _srCss() {
   return scope(SP_PDF_CSS, '.xp') + scope(SM_PDF_CSS, '.xm') + SR_ROT_CSS + `
   .tail .pg{width:720px;height:960px;overflow:hidden;display:flex;flex-direction:column;margin:0 auto;background:#fff;page-break-after:always;break-after:page}
   .tail:last-child .pg:last-child{page-break-after:auto;break-after:auto}
-  .tail .xp{gap:8px;font-size:9px} .tail .xm{gap:10px;align-items:center;font-size:16px}
+  .tail .xp{gap:8px;font-size:9px;padding:0 5px} .tail .xm{padding:0 5px;gap:10px;align-items:center;font-size:16px}
   @media screen{.tail .pg{margin:12px auto;box-shadow:0 2px 10px rgba(0,0,0,.35)}}
 `;
 }

@@ -360,6 +360,16 @@ Shown for anyone with at least 1 passed & hit swing. Follows the player-tab rota
 table for the whole team) is only used by the full offline report, which has no player reports.
 Backup: `archive/before-pass-hit-in-player-reports-2026-12-30/`.
 
+### Opponent setters' player reports show set distribution (Dec 30, 2026, user request)
+- Position S only (`B.pos[pn] === 'S'`): `spSetTable()` with `spSetSitRows()` (All, FBSO, in system, #, +, !, out of system, transition) and
+  `spSetRotRows()` (each rotation: all, in system, medium, out of system, transition). Columns = share of Left / Quick / Right / D-ball / BIC /
+  Dump, then Eff. HIS OWN sets that were attacked (`setting.sets`), so the count is lower than the SETS tile. Season / files / red zone /
+  scouting list and the player-tab filters apply; the table split by rotation (or situation) ignores that one filter.
+- PDF (`.pbs`): these replace his attack by rotation / pass, passing and Pass & Hit tables (his attack total + top 5 set types and serving
+  stay), so two players still fit per page. With note boxes: smaller charts, his three boxes stacked on the right.
+- Dashboard card: setting tables on top; full attack tables only when he has 30+ attacks, one line otherwise.
+- Player and setter map pages have 5px side padding in the PDF window so the serving chart is not cut at the edge.
+
 ### Scouting report PDF (Dec 29, 2026, user request)
 "Export scouting report to PDF" in the scouting detail header (every view) = `exportScoutReportPDF()`: one PDF (and its on-screen
 print preview) with the Team report, Player scouting and Setter locations, NOTHING else (user: no serve plan, no set starts and
