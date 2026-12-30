@@ -9303,7 +9303,7 @@ function renderScout() {
 
   const listEl = document.getElementById('scout-opp-list');
   listEl.innerHTML = opps.map(o => `
-    <div class="opp-card ${selectedOpp===o.name?'selected':''}" onclick="selectOpp('${o.name}')">
+    <div class="opp-card ${selectedOpp===o.name?'selected':''}" data-opp="${o.name.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" onclick="selectOpp(this.dataset.opp)">
       <div class="opp-name">${o.name}</div>
       <div class="opp-meta">${o.stats.files} file${o.stats.files!==1?'s':''}, ${fmt(o.stats.actions)} actions</div>
       <div class="opp-meta" style="margin-top:4px">${o.seasons.join(', ')}</div>
