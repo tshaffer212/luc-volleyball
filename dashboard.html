@@ -8440,22 +8440,22 @@ function spAll(on) {
 }
 function setSPF(k, v) { scoutPF[k] = v; spRefresh(); }
 
-// PDF: checked players, two per letter page
-function _spPdfBlock(name, B, pn) {
+// PDF: checked players, two per letter page (notes = blank note boxes under the charts and under the tables)
+function _spPdfBlock(name, B, pn, notes) {
   const st = spStats(B, pn);
   const pos = B.pos[pn];
   const pc = (n, d) => d ? Math.round(n / d * 100) + '%' : '-';
   const setLbl = c => `<span style="display:inline-block;width:7px;height:7px;border-radius:1px;margin-right:4px;background:${SC_CAT_CLR[SC_CODE_CAT[c] || 'Other']}"></span>${c}`;
-  return `<div class="pb">
+  return `<div class="pb${notes ? ' pbn' : ''}">
     <div class="ph"><div><b>#${pn} ${B.names[pn] || ''}</b>${pos ? `<span class="tag">${POS_TAG_SC[pos] || pos}</span>` : ''}</div>
       <span>${st.A.length} att, ${st.k} K, ${st.e} E, ${st.b} BLK, Eff ${st.A.length ? fmtEff3(st.eff) : '-'}, K% ${pc(st.k, st.A.length)} - ${st.S.length} serves, ${st.aces} aces, ${st.serr} err${st.pass ? ` - ${st.pass} passes, ${st.passRating === null ? '-' : st.passRating.toFixed(2)} rating` : ''}</span></div>
     <div class="pc">
       <div class="pt"><div class="tc"><div>${spAtkTable(st.rotRows, st.eff, r => 'Rot ' + r, 1)}<div style="height:5px"></div>${st.A.length ? spAtkTable(st.passRows, st.eff, k => SP_PASS_ROWS.find(x => x[0] === k)[2], 1) : ''}</div>
         <div>${spAtkTable(st.setRows.slice(0, 8), st.eff, setLbl, 1)}<div style="height:5px"></div>${spSrvTable(st, 1)}</div></div>
         ${st.pass ? `<div style="height:5px"></div>${spRecTable(st, 1)}` : ''}${st.ph.length ? `<div style="height:5px"></div>${spPassHitTable(st, 1)}` : ''}</div>
-      <div class="pg2"><div>${st.A.length ? spCourt(st.A, 168, 252, 22) : '<div class="none">No attacks</div>'}<div class="cap">Attacking (${st.A.length})</div></div>
-        <div>${st.S.length ? spCourt(st.S, 120, 252, 0) : '<div class="none">No serves</div>'}<div class="cap">Serving (${st.S.length})</div></div></div>
-    </div></div>`;
+      ${notes ? '<div class="pr">' : ''}<div class="pg2"><div>${st.A.length ? spCourt(st.A, notes ? 144 : 168, notes ? 216 : 252, notes ? 19 : 22) : '<div class="none">No attacks</div>'}<div class="cap">Attacking (${st.A.length})</div></div>
+        <div>${st.S.length ? spCourt(st.S, notes ? 103 : 120, notes ? 216 : 252, 0) : '<div class="none">No serves</div>'}<div class="cap">Serving (${st.S.length})</div></div></div>${notes ? noteBox('Coach notes', 'flex:1') + '</div>' : ''}
+    </div>${notes ? `<div class="nrow">${noteBox('Tendencies', 'flex:1')}${noteBox('How we defend him', 'flex:1')}</div>` : ''}</div>`;
 }
 const SP_PDF_CSS = `  .top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid var(--text);padding:4px 2px}
   .top b{font-size:9px;letter-spacing:1.3px;text-transform:uppercase;color:var(--maroon)}
@@ -8476,16 +8476,22 @@ const SP_PDF_CSS = `  .top{display:flex;justify-content:space-between;align-item
   th:first-child,td:first-child{text-align:left}
   td{border-bottom:1px solid #ece9e2;text-align:right}
   .leg{font-size:7.5px;color:var(--text-muted);margin-top:auto}
+  .pbn .pc{flex:none}
+  .pbn .pr{display:flex;flex-direction:column;gap:6px}
+  .pbn .pr .nb{min-height:78px}
+  .pbn .none{width:103px;height:216px}
+  .pbn td,.pbn th{padding-top:.5px!important;padding-bottom:.5px!important;line-height:1.2}
+  .pbn .nrow{flex:1;min-height:0}
 `;
-function _spPdfPages(name, B, pns, pageLbl, notes) {       // two players per page; pageLbl(i) = page number text
-  const per = notes ? 1 : 2;               // notes = one player per page with note boxes
+function _spPdfPages(name, B, pns, pageLbl, notes) {       // two players per page; pageLbl(i) = page number text; notes = with note boxes
+  const per = 2;
   const season = document.getElementById('scout-season-filter')?.value || 'all';
   const dateStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
   const pages = [];
   for (let i = 0; i < pns.length; i += per) pages.push(pns.slice(i, i + per));
   const legend = `Attacks: kill = green line + dot, blocked = red line stopping at the net, dug / kept in play = blue open circle, error = red dashed line + x, black dot = where he hit from. Serves: ace = green dot, tough = blue open circle, passed = gray, error = red x. Their side on top, Loyola's side at the bottom.`;
   return pages.map((pg, i) => `<div class="pg xp"><div class="top"><b>${name} - Player scouting</b><span>${season === 'all' ? 'All seasons' : season} - ${spFilterLine()} - ${dateStr} - ${pageLbl(i)}</span></div>
-${pg.map(pn => _spPdfBlock(name, B, pn)).join('')}${notes ? `<div class="nrow" style="height:230px">${noteBox('Tendencies', 'flex:1')}${noteBox('How we defend him', 'flex:1')}</div>${noteBox('Coach notes', 'height:220px')}` : '<div class="pb" style="border:none"></div>'.repeat(per - pg.length)}<div class="leg">${legend}</div></div>`);
+${pg.map(pn => _spPdfBlock(name, B, pn, notes)).join('')}${'<div class="pb" style="border:none"></div>'.repeat(per - pg.length)}<div class="leg">${legend}</div></div>`);
 }
 function exportScoutPlayersPDF() {
   const name = scoutPF.opp; const B = spBase(name); if (!B) return;
@@ -9043,7 +9049,7 @@ function srMenu() {
   return `<div id="sr-wrap"><button class="scout-back" onclick="srToggle(event)" title="Team report, player scouting and setter locations in one PDF">Export scouting report to PDF</button>
     <div id="sr-panel" class="pp-panel" style="display:none">`
     + opt('exportScoutReportPDF()', 'Plain PDF', 'Team report, player report and setter locations, with the filters you have set.')
-    + opt('exportScoutReportPDF(true)', 'PDF with note boxes', 'The same report with boxes to type in, or to write in by hand. One player per page.')
+    + opt('exportScoutReportPDF(true)', 'PDF with note boxes', 'The same report with boxes to type in, or to write in by hand.')
     + opt('exportScoutFullPDF()', 'Full report for offline use', 'Team report and setter locations only: total and red zone, each with all passes, in system, out of system, FBSO and transition.')
     + `<div class="pp-empty">Player report: the ones checked in Player scouting, or everyone on the scouting list if none are checked.</div></div></div>`;
 }

@@ -346,8 +346,9 @@ handed over ready-made as `tail` (`_spPdfPages()`, `_smPdfPages()`, `SP_PDF_CSS`
 which are unchanged). Backup: `archive/before-scouting-report-pdf-2026-12-29/`.
 The header button opens a menu (`srMenu()`, `srToggle()`) with three choices (user, Dec 29, 2026):
 - Plain PDF = `exportScoutReportPDF()`, as above.
-- PDF with note boxes = `exportScoutReportPDF(true)`: same content, one player per page, a blank Coach notes box on every page
-  (players also get Tendencies and How we defend him). Never pre-fill the notes. A browser cannot print typeable fields, so
+- PDF with note boxes = `exportScoutReportPDF(true)`: same content, blank Coach notes box on every page (players also get
+  Tendencies and How we defend him). Always TWO players per page (user, Dec 30, 2026), so in this version the charts, table rows and
+  boxes are smaller (`.pbn`); the plain PDF is unchanged. Backup: `archive/before-two-players-per-page-2026-12-30/`. Never pre-fill the notes. A browser cannot print typeable fields, so
   `_pdfFillScript()` draws each page as a picture and writes a small PDF with real text fields itself (no library); the
   print window then shows a Download button and "Print blank copy". Page text in that file cannot be selected. The page is
   enlarged with CSS zoom, NOT an SVG viewBox: Safari misplaces positioned boxes in a scaled SVG.
