@@ -8177,7 +8177,7 @@ function spFilter(B, pn, skip) {
   const fileLbl = fi => { const f = B.files[fi] || {}; return `${f.file || ''}${f.date ? ' (' + f.date + ')' : ''}`; };
   const atk = B.atk.filter(r => r[1] === pn && rotOk(r) && (skip === 'set' || F.set === 'all' || scCombo(r[3]) === F.set) && (skip === 'ph' || F.ph === 'all' || (F.ph === 'T' ? r[5] === 'T' : r[5] !== 'T')))
     .map(r => { const res = SP_ATK_RES(r[4]);
-      return { rot: r[2], combo: r[3], ev: r[4], pg: r[5], passer: r[11] || '', won: r[12] || 0, res, s: spXY(r[6]), m: spXY(r[7]), e: spXY(r[8]),
+      return { rot: r[2], combo: r[3], ev: r[4], pg: r[5], passer: r[11] || '', won: r[12] || 0, sg: r[13] || '', res, s: spXY(r[6]), m: spXY(r[7]), e: spXY(r[8]),
         label: `${r[3] || 'No code'}${COMBO_NAMES?.[r[3]] ? ' ' + COMBO_NAMES[r[3]] : ''} - Rotation ${r[2] || '?'} - ${SP_RES_LBL[res]} - coded landing zone ${r[9] || '?'} - ${fileLbl(r[0])}, set ${r[10]}` }; });
   const srv = B.srv.filter(r => r[1] === pn && rotOk(r) && (F.st === 'all' || r[3] === F.st))
     .map(r => { const res = SP_SRV_RES(r[4]);
@@ -8315,19 +8315,25 @@ function spRecTable(st, small) {
   return `<table class="sp-table" style="width:100%">${head}${body}</table>`;
 }
 
-// Pass & Hit (same rules as the Reports card): his first-ball attacks off a set right after his OWN pass
-// vs his first-ball attacks when someone else passed
+// Pass & Hit (same rules as the Reports card): his first-ball attacks off a set right after his OWN pass vs when someone
+// else passed, split by the serve (vs jump spin / vs float / total). Pass avg = his pass on those swings, 4-point scale.
 function spPassHitTable(st, small) {
-  const td = small ? 'style="padding:2px 4px"' : '';
-  const row = (lbl, a) => {
-    const K = a.filter(r => r.ev === '#').length, E = a.filter(r => r.ev === '=').length, Bk = a.filter(r => r.ev === '/').length, W = a.filter(r => r.won).length;
-    const v = a.length ? (K - E - Bk) / a.length : null, tone = effTone(v, a.length, st.eff);
-    const pc = n => a.length ? Math.round(n / a.length * 100) + '%' : '-';
-    return `<tr><td ${td}>${lbl}</td><td class="num" ${td}>${K}</td><td class="num" ${td}>${E}</td><td class="num" ${td}>${Bk || '-'}</td><td class="num" ${td}>${a.length}</td>`
-      + `<td class="num" ${td}><span style="font-weight:700;${tone ? 'color:' + tone : ''}">${a.length ? fmtEff3(v) : '-'}</span></td><td class="num" ${td}>${pc(K)}</td><td class="num" ${td}>${pc(W)}</td></tr>`;
-  };
-  return `<table class="sp-table" style="width:100%"><tr><th ${td}></th><th class="num" ${td}>K</th><th class="num" ${td}>E</th><th class="num" ${td}>BLK</th><th class="num" ${td}>ATT</th><th class="num" ${td}>EFF</th><th class="num" ${td}>FBSO%</th><th class="num" ${td}>SO%</th></tr>`
-    + row(small ? 'Passed &amp; hit' : 'Passed &amp; hit (after his own pass)', st.ph) + row(small ? "Didn't pass" : "Didn't pass (someone else passed)", st.np) + `</table>`;
+  const pad = small ? 'padding:2px 2px' : 'padding:5px 7px', BL = ';border-left:1px solid #cfcac0', hs = small ? ';letter-spacing:0' : '';
+  const td = (v, x, n) => `<td${n === 0 ? '' : ' class="num"'} style="${pad}${x || ''}">${v}</td>`;
+  const th = (v, x, n) => `<th${n === 0 ? '' : ' class="num"'} style="${pad}${hs}${x || ''}">${v}</th>`;
+  const agg = a => { const c = ev => a.filter(r => r.ev === ev).length, n = a.length, k = c('#'), e = c('='), b = c('/'); return { n, k, e, b, w: a.filter(r => r.won).length, eff: n ? (k - e - b) / n : null }; };
+  const pc = (x, n) => n ? (small ? Math.round(x / n * 100) : (x / n * 100).toFixed(1)) + '%' : '-';
+  const body = [['spin', 'Jump spin'], ['float', 'Float'], ['', 'Total']].map(([g, lbl]) => {
+    const phA = st.ph.filter(r => !g || r.sg === g), P = agg(phA), N = agg(st.np.filter(r => !g || r.sg === g));
+    const ev = {}; phA.forEach(r => { ev[r.pg] = (ev[r.pg] || 0) + 1; });
+    const tone = effTone(P.eff, P.n, st.eff), d = P.eff !== null && N.eff !== null ? P.eff - N.eff : null, B = g ? '' : ';font-weight:700';
+    return `<tr${g ? '' : ' style="border-top:1px solid var(--text)"'}>${td('vs ' + lbl, B + ';white-space:nowrap', 0).replace('vs Total', 'Total')}${td(P.k, B)}${td(P.e, B)}${td(P.b || '-', B)}${td(P.n || '-', B)}`
+      + td(P.n ? fmtEff3(P.eff) : '-', ';font-weight:700' + (tone ? ';color:' + tone : '')) + td(pc(P.k, P.n), B) + td(pc(P.w, P.n), B) + td(pc(P.e + P.b, P.n), B) + td(P.n ? passAvgFromEvals(ev, P.n, SC_PASS_SCALE).toFixed(2) : '-', B)
+      + td(N.n || '-', B + BL) + td(N.n ? fmtEff3(N.eff) : '-', B) + td(pc(N.k, N.n), B) + td(pc(N.w, N.n), B) + td(pc(N.e + N.b, N.n), B) + td(d === null ? '-' : fmtEff3(d, true), ';font-weight:700' + BL) + '</tr>';
+  }).join('');
+  const rate = th('FBSO%') + th('SO%') + th('Err%');
+  return `<table class="sp-table" style="width:100%"><tr>${th('Pass &amp; Hit', '', 0)}${th('Passed &amp; hit', ';text-align:center').replace('<th', '<th colspan="9"')}${th("First ball - didn't pass", ';text-align:center' + BL).replace('<th', '<th colspan="5"')}${th('Eff', BL)}</tr>
+    <tr>${th('Serve', '', 0)}${th('K')}${th('E')}${th('BLK')}${th('ATT')}${th('EFF')}${rate}${th(small ? 'Pass' : 'Pass avg')}${th('ATT', BL)}${th('EFF')}${rate}${th(small ? 'Chg' : 'change', BL)}</tr>${body}</table>`;
 }
 
 function spSrvTable(st, small) {
@@ -8370,8 +8376,8 @@ function spCard(name, B, pn) {
     </div>
     ${st.pass ? `<div style="margin-bottom:16px"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Passing - ${st.pass} serves received</div><div style="overflow-x:auto">${spRecTable(st)}</div>
       <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Left, middle and right are from his side, facing the net. Each one also counts the passes he took farther up: left = zones 5, 7, 4; middle = 6, 8, 3; right = 1, 9, 2. Rating = average pass on the 4-point scale: ${SC_PASS_KEY}. Err% = passing errors (aces against him).</div></div>` : ''}
-    ${st.ph.length ? `<div style="margin-bottom:16px;max-width:720px"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Pass &amp; Hit - attacking right after his own pass</div>${spPassHitTable(st)}
-      <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Serve-receive only: his first-ball attacks off a set when he took the pass himself vs when someone else passed. FBSO% = kills on that swing, SO% = his team won the rally.</div></div>` : ''}
+    ${st.ph.length ? `<div style="margin-bottom:16px"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Pass &amp; Hit - attacking right after his own pass</div><div style="overflow-x:auto">${spPassHitTable(st)}</div>
+      <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Serve-receive only: his first-ball attacks off a set when he took the pass himself (passed &amp; hit) vs when someone else passed, split by the serve. FBSO% = kills on that swing, SO% = his team won the rally, Err% = (errors + blocked) / attempts, Pass avg = his pass on those swings, 4-point scale. Eff change = passed &amp; hit minus didn't pass.</div></div>` : ''}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px">
       <div style="border:1px solid var(--border);border-radius:6px;padding:12px 14px"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px">Attacking - ${st.A.length} attacks</div>
         ${st.A.length ? `<div style="display:flex;justify-content:center">${spCourt(st.A, 330, 470, 22)}</div>` : '<div class="empty">No attacks with these filters.</div>'}${spLegend('A')}</div>
@@ -8489,7 +8495,7 @@ function _spPdfPages(name, B, pns, pageLbl, notes) {       // two players per pa
   const dateStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
   const pages = [];
   for (let i = 0; i < pns.length; i += per) pages.push(pns.slice(i, i + per));
-  const legend = `Attacks: kill = green line + dot, blocked = red line stopping at the net, dug / kept in play = blue open circle, error = red dashed line + x, black dot = where he hit from. Serves: ace = green dot, tough = blue open circle, passed = gray, error = red x. Their side on top, Loyola's side at the bottom.`;
+  const legend = `Attacks: kill = green line + dot, blocked = red line stopping at the net, dug / kept in play = blue open circle, error = red dashed line + x, black dot = where he hit from. Serves: ace = green dot, tough = blue open circle, passed = gray, error = red x. Their side on top, Loyola's side at the bottom. Pass & Hit (serve receive only): passed & hit = he took the pass, then hit the first set; didn't pass = someone else passed. FBSO% = kill on that swing, SO% = they won the rally, Err% = errors + blocked, Pass = his pass average on those swings (4-point scale), Eff chg = passed & hit minus didn't pass.`;
   return pages.map((pg, i) => `<div class="pg xp"><div class="top"><b>${name} - Player scouting</b><span>${season === 'all' ? 'All seasons' : season} - ${spFilterLine()} - ${dateStr} - ${pageLbl(i)}</span></div>
 ${pg.map(pn => _spPdfBlock(name, B, pn, notes)).join('')}${'<div class="pb" style="border:none"></div>'.repeat(per - pg.length)}<div class="leg">${legend}</div></div>`);
 }
@@ -8934,7 +8940,7 @@ function _scTeamPdf(name, copy) {          // the Team report's PDF sections, fi
   ];
   if (P.pz || P.sz) sections.push({ title: `${name} - Where they passed and set from (vs jump spin / vs float / total)`, html: slim((byPass && copy.pass === 'T' ? '' : P.pz || '') + (P.sz || '')) });
   if (P.cross) sections.push({ title: `${name} - Where the pass went from each passing zone`, html: slim(P.cross) });
-  if (P.ph && !byPass) sections.push({ title: `${name} - Pass & Hit (vs jump spin / vs float / total)`, html: slim(P.ph) });
+  if (P.ph && copy && !byPass) sections.push({ title: `${name} - Pass & Hit (vs jump spin / vs float / total)`, html: slim(P.ph) });
   sections.docTitle = `${name} - Team scouting report`;
   const passLbl = (SC_PASS.find(p => p[0] === scoutF.pass) || [])[1] || 'All sets';
   const setterLbl = scoutF.setter === 'all' ? 'All setters' : `#${scoutF.setter} ${rs.setting?.names?.[scoutF.setter] || ''}`;
@@ -9224,9 +9230,9 @@ function buildScoutSetting(name, asParts) {   // asParts = return the pieces (te
   const crossSub = `First-ball passes, % of passes from that zone that the setter played from each spot. On = on the net (left 4, middle 3, right 2); Off = off the net (left 5 + 7, middle 6 + 8, right 1 + 9), vs jump spin / vs float / total, ${filtLbl}${slLimited(name) ? '. Counts passes by the scouting list, whoever hit' : ''}`;
   P.cross = cross ? card('Where the Pass Went From Each Passing Zone', crossSub, cross) : '';
   P.crossPdf = cross ? `<h3>Where the Pass Went From Each Passing Zone</h3>` + card('', crossSub, cross) : '';   // PDF: heading stays with the 3 grids
-  P.ph = buildScoutPassHit(st, fileOk, nm, name);
+  P.ph = asParts ? buildScoutPassHit(st, fileOk, nm, name) : '';   // only the full offline report shows it as its own table; otherwise it is in each player report
   if (asParts) return { set: summary + P.grid + P.rot, pz: P.pz, sz: P.sz, cross: P.crossPdf, ph: P.ph };
-  return controls + summary + scColorKey() + P.grid + P.rot + P.pz + P.sz + P.cross + P.ph;
+  return controls + summary + scColorKey() + P.grid + P.rot + P.pz + P.sz + P.cross;
 }
 
 // Opponent Pass & Hit (same rules as Loyola's card), split by the serve they passed:
@@ -9494,7 +9500,7 @@ function renderScoutDetail(name) {
         ${ROT_ORDER.map(r => rotCard(r)).join('')}
       </div>
 
-      <!-- Setting Breakdown (setter by rotation by pass by set type) + Pass & Hit -->
+      <!-- Setting Breakdown (setter by rotation by pass by set type) -->
       <div class="section-title">Setting Breakdown</div>
       <div id="scout-setting">${buildScoutSetting(name)}</div>
 

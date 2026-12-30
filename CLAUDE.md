@@ -342,6 +342,13 @@ only listed players and never changes the list. Coach dashboard only (`window.SC
   kills, sideouts], `s` [hitter, rot, category, sets]). All players summed = the whole-team counts exactly.
 Backup: `archive/before-scouting-list-2026-12-29/`.
 
+### Opponent Pass & Hit lives in the player reports (Dec 30, 2026, user request)
+NOT its own section any more, on the Team report page or in the scouting PDFs. `spPassHitTable()` shows it in each player's card
+and PDF block: vs jump spin / vs float / total, passed & hit next to didn't pass, pass average (4-point scale) and Eff change.
+Shown for anyone with at least 1 passed & hit swing. Follows the player-tab rotation / set type filters. `buildScoutPassHit()` (one
+table for the whole team) is only used by the full offline report, which has no player reports.
+Backup: `archive/before-pass-hit-in-player-reports-2026-12-30/`.
+
 ### Scouting report PDF (Dec 29, 2026, user request)
 "Export scouting report to PDF" in the scouting detail header (every view) = `exportScoutReportPDF()`: one PDF (and its on-screen
 print preview) with the Team report, Player scouting and Setter locations, NOTHING else (user: no serve plan, no set starts and
