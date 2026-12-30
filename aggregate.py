@@ -10,7 +10,7 @@ Key rule for match files:
   - Scout files: both sides counted for opponent analysis
 """
 
-import json, sys, os
+import json, sys, os, re
 from collections import defaultdict, Counter
 from difflib import SequenceMatcher
 
@@ -2673,6 +2673,77 @@ def main(raw_path, out_path):
                         oth.append([fi, pn, rot, sk, ev, '', '', '', in_red_zone(a)])
         return {'atk': atk, 'srv': srv, 'oth': oth}
 
+    # -- Scouting: their serve right after the other team's timeout (ESTIMATED from the video clock) --
+    # No DVW file here records timeouts (no *T / aT lines), so a timeout is read from the pause on the video clock.
+    TO_GAP = (90, 150)     # seconds from the last touch of a rally to the next serve (a normal pause is ~22)
+    TO_RUN = 2             # the serving team had won at least this many points in a row
+
+    def scout_dvw_path(session):
+        """The .dvw on this computer (older sessions store a path from another machine)."""
+        here = os.path.dirname(os.path.abspath(__file__))
+        root = os.environ.get('LUC_DVW_ROOT') or os.path.join(here, '..', '..', 'Volleyball DVW Files')
+        for p in (os.path.join(root, f"{session.get('season')} Scout", session.get('file') or ''), session.get('filepath') or ''):
+            if os.path.isfile(p):
+                return p
+        return None
+
+    def compute_scout_timeouts(sessions_for_opp):
+        """Serves by the scouted team right after a timeout the OTHER team most likely called:
+          tos: [file_idx, set, server, serve type (Q / M / H), eval, end spot (yyxx, -1 = missing),
+                coded end zone, red zone 1/0, pts_for, pts_against, pause in seconds]
+          to_files: file_idx of every match whose video clock could be read
+        A pause counts when it is TO_GAP long and the scouted team had won TO_RUN+ points in a row (teams call
+        timeouts to stop a run; after a single point long pauses are about half reviews and other delays).
+        The first pause at 15 points in sets 1-4 is left out: that is the media timeout, nobody called it."""
+        rows, ok, seen = [], [], set()
+        for fi, session in enumerate(sessions_for_opp):
+            key = (session.get('file'), session.get('date'))
+            if key in seen:
+                continue
+            seen.add(key)
+            path = scout_dvw_path(session)
+            if not path:
+                continue
+            with open(path, 'rb') as f:
+                lines = f.read().decode('latin-1').splitlines()
+            start = next((i for i, l in enumerate(lines) if l.startswith('[3SCOUT]')), None)
+            if start is None:
+                continue
+            me = '*' if opp_side_for_session(session) == 'home' else 'a'
+            sc, last, run, winner, seen15, clock = (0, 0), None, 0, None, False, False
+            for l in lines[start + 1:]:
+                f = l.split(';')
+                code = f[0]
+                if code.startswith('**'):
+                    sc, last, run, winner, seen15 = (0, 0), None, 0, None, False
+                    continue
+                m = re.match(r'^([*a])p(\d+):(\d+)', code)
+                if m:
+                    run = run + 1 if m.group(1) == winner else 1
+                    winner, sc = m.group(1), (int(m.group(2)), int(m.group(3)))
+                    continue
+                if not re.match(r'^[*a](\d\d|\$\$)', code) or len(f) < 13:
+                    continue
+                v = int(f[12]) if f[12].isdigit() else None
+                if code[3:4] == 'S':
+                    sn = int(f[8]) if f[8].isdigit() else 0
+                    media = max(sc) == 15 and not seen15 and sn != 5
+                    seen15 = seen15 or max(sc) >= 15
+                    gap = v - last if v is not None and last is not None else None
+                    if gap is not None:
+                        clock = True
+                    if (gap is not None and TO_GAP[0] <= gap < TO_GAP[1] and not media and code[0] == me
+                            and winner == me and run >= TO_RUN and code[1:3].isdigit()):
+                        pf, pa_ = sc if me == '*' else sc[::-1]
+                        rows.append([fi, sn, str(int(code[1:3])), code[4:5], code[5:6],
+                                     int(f[6]) if f[6].isdigit() else -1, code[10:11] if code[10:11].isdigit() else '',
+                                     in_red_zone({'pts_h': sc[0], 'pts_a': sc[1], 'set_number': sn}), pf, pa_, gap])
+                if v is not None:
+                    last = v
+            if clock:
+                ok.append(fi)
+        return rows, ok
+
     def compute_scout_starts(sessions_for_opp):
         """
         Scouting: how the opponent starts each set and what they change.
@@ -2957,6 +3028,7 @@ def main(raw_path, out_path):
         opp_rotation_stats[opp]['setting'] = compute_scout_setting(sess_list)
         opp_rotation_stats[opp]['starts'] = compute_scout_starts(sess_list)
         opp_rotation_stats[opp]['starts']['pos'] = compute_scout_positions(sess_list)
+        opp_rotation_stats[opp]['starts']['tos'], opp_rotation_stats[opp]['starts']['to_files'] = compute_scout_timeouts(sess_list)
         opp_rotation_stats[opp]['players'] = compute_scout_players(sess_list)
         _rz = compute_scout_rotation_stats(sess_list, rz_only=True)       # same numbers, red-zone rallies only
         opp_rotation_stats[opp]['rz'] = {'team': _rz['team'], 'rotations': _rz['rotations']}

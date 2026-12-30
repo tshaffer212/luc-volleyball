@@ -7943,7 +7943,42 @@ function buildScoutStarts(name) {
   const subCard = card('Substitutions During a Set', `${lim ? `${G.reduce((t, o) => t + o.n, 0)} of their ` : ''}${subs.length - folded} substitutions in ${sets.length} sets${lim ? ' had a player on the scouting list' : ''}${folded ? ` (plus ${folded} times the same player came straight back in, shown in the last column)` : ''}. "Around point" = average total points played when the sub was made. Positions are a best guess from what each player does in these files: OH outside, MB middle, OPP opposite, S setter, L libero, DS defensive specialist, Serve sub = mostly comes in to serve.`,
     subRows ? T(`<tr><th ${H}>Player out</th><th ${H}>Player in</th><th class="num" ${H}>Times</th><th ${H}>Score at the time</th><th class="num" ${H}>Around point</th><th ${H}>Type</th><th ${H}>Comes back</th></tr>`, subRows) : `<div class="empty">No substitutions found${lim ? ' for players on the scouting list' : ''}.</div>`);
 
-  return startCard + changeCard + subCard;
+  return startCard + changeCard + subCard + _stTimeoutCard(name, st, fileOk, card, T, H);
+}
+
+// 4) Their serve right after the other team's timeout. ESTIMATE: the files do not record timeouts, so aggregate.py
+// compute_scout_timeouts() reads them from the video clock. tos = [fi, set, server, type, eval, end yyxx, coded end, red zone, pf, pa, pause]
+// Error = missed; short = landed in zone 2/3/4 or within 1 m (about 3 ft) past the 10-foot line; heat = everything deeper.
+const TO_SHORT_Y = 67.6;   // 10-foot line = 63.2, 1 m = 4.4 on the raw court clicks
+function _srvLand(ev, end, coded) {
+  if (ev === '=') return 'E';
+  const y = end >= 0 ? Math.floor(end / 100) : 0;
+  if (y >= 50) return y < TO_SHORT_Y ? 'S' : 'H';
+  return '234'.includes(coded || 'x') ? 'S' : /^[156789]/.test(coded || '') ? 'H' : 'N';
+}
+function _stTimeoutCard(name, st, fileOk, card, T, H) {
+  if (!st.tos) return '';
+  const okF = new Set(st.to_files || []);
+  const files = scFileList(name).filter(f => fileOk(f.fi));
+  const miss = files.filter(f => !okF.has(f.fi));
+  const rows = st.tos.filter(r => fileOk(r[0]) && slOk(name, r[2]) && (!scRZ() || r[7])).map(r => [r[3], _srvLand(r[4], r[5], r[6])]);
+  const all = (DATA.opp_rotation_stats?.[name]?.players?.srv || []).filter(r => fileOk(r[0]) && okF.has(r[0]) && slOk(name, r[1]) && (!scRZ() || r[9])).map(r => [r[3], _srvLand(r[4], r[6], r[7])]);
+  const anyN = [...rows, ...all].some(r => r[1] === 'N');
+  const line = (lbl, list, sty) => {
+    const n = list.length, c = { E: 0, H: 0, S: 0, N: 0 }; list.forEach(r => c[r[1]]++);
+    const cell = k => `<td class="num">${n ? `<b>${Math.round(c[k] / n * 100)}%</b> <span style="color:var(--text-muted)">(${c[k]})</span>` : '-'}</td>`;
+    return `<tr${sty ? ` style="${sty}"` : ''}><td style="white-space:nowrap;font-weight:600">${lbl}</td><td class="num">${n}</td>${cell('E')}${cell('H')}${cell('S')}${anyN ? cell('N') : ''}</tr>`;
+  };
+  const spin = r => r[0] === 'Q', flt = r => r[0] === 'M' || r[0] === 'H';
+  const body = line('After the timeout', rows) + line('Jump spin', rows.filter(spin)) + line('Float', rows.filter(flt)) + line('All their serves, to compare', all, 'color:var(--text-muted)');
+  const sub = `<b>Estimated timeouts.</b> The match files do not record timeouts or who called them. This counts a 90 to 150 second pause on the video clock after ${name} won 2 or more points in a row, and assumes the other team called it. The break at 15 points in sets 1 to 4 is left out as a media timeout. A timeout called after a single point is not counted, and a long review can be counted by mistake.`
+    + `<br>Error = missed serve. Heat = landed in the back six zones. Short = landed in the front three zones or within about 3 feet past the 10-foot line. Number of serves in parentheses.`
+    + (rows.length && rows.length < 10 ? ` <b>Only ${rows.length} serve${rows.length === 1 ? '' : 's'}, so read these with care.</b>` : '')
+    + (slLimited(name) ? ' Only servers on the scouting list.' : '')
+    + (miss.length ? `<br>No video clock for: ${miss.map(scFileLabel).join(', ')}.` : '');
+  return card(`${name}: First Serve After the Other Team&#39;s Timeout`, sub, rows.length
+    ? T(`<tr><th ${H}></th><th class="num" ${H}>Serves</th><th class="num" ${H}>Error</th><th class="num" ${H}>Heat</th><th class="num" ${H}>Short</th>${anyN ? `<th class="num" ${H}>No landing spot</th>` : ''}</tr>`, body)
+    : '<div class="empty">No serves found right after the other team\'s timeout for these filters.</div>');
 }
 
 // Scouting set types = the same list as the Loyola reports (VALID_COMBOS); every other code counts as Other
@@ -8918,22 +8953,24 @@ function exportServePlanPDF() {
 // =========================== SCOUTING: SET STARTS AND SUBS (5th report), shown as "The Dan Friend Dance" (user, Dec 30, 2026) ===========================
 // Its own tab and one-section PDF. Cards from buildScoutStarts(). Not in the Team report any more (user, Dec 29, 2026).
 function buildScoutStartsTab(name) {
-  return `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px"><div style="font-size:13px;color:var(--text-muted)">How they start sets, what they change after losing or winning a set, and who they sub in and when.</div>
+  return `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px"><div style="font-size:13px;color:var(--text-muted)">How they start sets, what they change after losing or winning a set, who they sub in and when, and how they serve after the other team's timeout.</div>
     <button class="scout-back" onclick="exportScoutStartsPDF()" title="The Dan Friend Dance (set starts and substitutions) as a PDF, with the filters shown on the page">Export The Dan Friend Dance to PDF</button></div>`
     + buildScoutStarts(name);
 }
 // Print version: fixed-width cards so long text wraps instead of stretching the page
 function _stStartsPdf(name) {
-  return buildScoutStarts(name)
+  const html = buildScoutStarts(name)
     .split('<div class="card-sm" style="padding:18px 20px;margin-bottom:18px">').join('<div class="card-sm" style="padding:10px 12px;margin-bottom:12px;width:980px;white-space:normal">')
-    .split('<table class="data-table" style="width:100%">').join('<table class="data-table" style="width:100%;white-space:normal">');
+    .split('<table class="data-table" style="width:100%">').join('<table class="data-table stt" style="width:100%;white-space:normal">');   // stt = number headers sit over their numbers
+  const i = html.lastIndexOf('margin-bottom:12px;width:980px');   // spare room under the last card: Safari lays the text out a little taller than it measures
+  return i < 0 ? html : html.slice(0, i) + 'margin-bottom:44px;width:980px' + html.slice(i + 'margin-bottom:12px;width:980px'.length);
 }
 function exportScoutStartsPDF() {
   const name = selectedOpp; if (!name) return;
   const season = scSeason();
   const filters = `<span><b>Opponent:</b> ${name}</span><span><b>Season:</b> ${season === 'all' ? 'All seasons' : season}</span>`
     + `<span><b>Matches:</b> ${scFiles ? scFileList(name).filter(f => scFiles.has(f.fi)).map(scFileLabel).join(', ') : 'all'}</span>` + slPdfLine(name)
-    + `<span><b>Situation:</b> ${scRZ() ? 'red zone only (substitutions; set starts use every set)' : 'all rallies'}</span>`;
+    + `<span><b>Situation:</b> ${scRZ() ? 'red zone only (substitutions and serves after a timeout; set starts use every set)' : 'all rallies'}</span>`;
   const sections = [{ title: `${name} - The Dan Friend Dance`, html: _stStartsPdf(name) }];
   sections.docTitle = `${name} - The Dan Friend Dance`;
   const win = window.open('', '_blank', 'width=1200,height=900');

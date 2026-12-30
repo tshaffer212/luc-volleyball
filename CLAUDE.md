@@ -341,6 +341,19 @@ starts and subs to PDF" (`exportScoutStartsPDF`); `_stStartsPdf(name)` = the pri
 Taken out of the Team report and its PDF the same day (user request): it lives only in this view.
 Backups: `archive/before-set-starts-tab-2026-12-29/`, `archive/before-team-report-starts-removed-2026-12-29/`.
 
+### Serves after the other team's timeout (Dec 30, 2026, user request)
+Fourth card in The Dan Friend Dance and its PDF (`_stTimeoutCard()`): the scouted team's serve right after a timeout called by the
+OTHER team (user: only those) - Error / Heat / Short %, with counts, by serve type, plus all their serves to compare.
+- ESTIMATE, labeled so on the page: no DVW file here has timeout lines (`*T` / `aT`; all 66 scouting files and all match files checked).
+  `compute_scout_timeouts()` in aggregate.py reads the raw .dvw video clock (field 13, seconds): a 90-150 s pause before a serve by the
+  scouted team after they won 2+ points in a row = the other team's timeout. Normal pause = about 22 s. In that window about 80% of the pauses follow a
+  2+ run (31% of normal serves do); after a single point about half looked like other delays, so those are left out.
+  First pause at 15 points in sets 1-4 = media timeout, left out.
+- Error = eval `=`. Short = coded zone 2/3/4 or landing y < 67.6 (`TO_SHORT_Y`: 1 m / about 3 ft past the 10-foot line at 63.2). Heat = the rest.
+- Data: `opp_rotation_stats[opp].starts.tos` = `[fi, set, server, type, eval, end, coded_end, red zone, pf, pa, pause]`, `to_files` = matches with a
+  readable clock (all of them so far; others are named on the card). Raw files are found by season folder + name under `Volleyball DVW Files`.
+Backup: `archive/before-after-timeout-serves-2026-12-30/`.
+
 ### Scouting list (Dec 29, 2026, user request)
 "Scouting list" picker in the scouting detail header (`slPicker()`, next to Matches): which opponent players are scouted, one
 list per opponent, everyone on it to start. Applies to all five views and their PDFs; Player scouting's own checklist offers
