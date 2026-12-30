@@ -8289,18 +8289,18 @@ function spAtkTable(rows, base, lbl, small) {
   return `<table class="sp-table" style="width:100%">${head}${body || `<tr><td colspan="7" style="color:var(--text-dim)">No attacks</td></tr>`}</table>`;
 }
 
-// Passing: by zone where he took the serve - attempts, pass rating (the dashboard's pass scale) and error %,
+// Passing: by zone where he took the serve - attempts, pass rating (4-point scale, SC_PASS_SCALE) and error %,
 // for all serves / vs jump spin / vs float
 function spPassRating(rows) {
   if (!rows.length) return null;
   const ev = {}; rows.forEach(r => { ev[r[4]] = (ev[r[4]] || 0) + 1; });
-  return passAvgFromEvals(ev, rows.length);
+  return passAvgFromEvals(ev, rows.length, SC_PASS_SCALE);
 }
 function spRecTable(st, small) {
   const td = small ? 'style="padding:2px 3px"' : '';
   const errP = a => a.length ? Math.round(a.filter(r => r[4] === '=').length / a.length * 100) + '%' : '-';
   const rt = a => { const v = spPassRating(a); if (v === null) return '-';
-    const c = a.length >= 5 ? passAvgColor(v) : 'var(--text)'; return `<span style="font-weight:700;color:${c}">${v.toFixed(2)}</span>`; };
+    const c = a.length >= 5 ? passAvgColor(v, SC_PASS_SCALE) : 'var(--text)'; return `<span style="font-weight:700;color:${c}">${v.toFixed(2)}</span>`; };
   const g = 'style="text-align:center;border-bottom:1px solid var(--border)' + (small ? ';padding:1px 3px' : '') + '"';
   const sub = `<th class="num" ${td}>Att</th><th class="num" ${td}>Rating</th><th class="num" ${td}>Err%</th>`;
   const head = `<tr><th ${td}></th><th colspan="3" ${g}>All serves</th><th colspan="3" ${g}>vs Jump spin</th><th colspan="3" ${g}>vs Float</th></tr>
@@ -8369,7 +8369,7 @@ function spCard(name, B, pn) {
         <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Tough = Loyola passed it poorly or overpassed it.</div></div>
     </div>
     ${st.pass ? `<div style="margin-bottom:16px"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Passing - ${st.pass} serves received</div><div style="overflow-x:auto">${spRecTable(st)}</div>
-      <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Left, middle and right are from his side, facing the net. Each one also counts the passes he took farther up: left = zones 5, 7, 4; middle = 6, 8, 3; right = 1, 9, 2. Rating = average pass on the ${rcvPassScale}-point scale (${rcvPassScale === '4' ? '# 4, + 3, ! 2' : '# 3, + and ! 2'}, - 1, / 0.5, error 0). Err% = passing errors (aces against him).</div></div>` : ''}
+      <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Left, middle and right are from his side, facing the net. Each one also counts the passes he took farther up: left = zones 5, 7, 4; middle = 6, 8, 3; right = 1, 9, 2. Rating = average pass on the 4-point scale: ${SC_PASS_KEY}. Err% = passing errors (aces against him).</div></div>` : ''}
     ${st.ph.length ? `<div style="margin-bottom:16px;max-width:720px"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Pass &amp; Hit - attacking right after his own pass</div>${spPassHitTable(st)}
       <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Serve-receive only: his first-ball attacks off a set when he took the pass himself vs when someone else passed. FBSO% = kills on that swing, SO% = his team won the rally.</div></div>` : ''}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px">
@@ -8677,7 +8677,7 @@ function svpStats(rows, tf) {
   const n = rows.length; if (!n) return null;
   const ev = {}; let k = 0, e = 0, ins = 0;
   rows.forEach(r => { ev[r[4]] = (ev[r[4]] || 0) + 1; if (r[6] === '#') k++; if (r[4] === '=') e++; if (r[4] === '#' || r[4] === '+') ins++; });
-  return { n, avg: passAvgFromEvals(ev, n), fbso: Math.round(k / n * 100), ace: Math.round(e / n * 100), ins: Math.round(ins / n * 100),
+  return { n, avg: passAvgFromEvals(ev, n, SC_PASS_SCALE), fbso: Math.round(k / n * 100), ace: Math.round(e / n * 100), ins: Math.round(ins / n * 100),
            score: (k + 10 * tf) / (n + 10) - 0.5 * e / n };
 }
 function svpLast(nm) { const p = String(nm || '').trim().split(/\s+/); return p.length > 1 ? p.slice(1).join(' ') : p[0] || ''; }
@@ -8814,7 +8814,7 @@ function svpParts(name, c) {       // c = compact (one-page PDF): shorter strip 
   };
   const cards = `${sec('Rotation by rotation', "Their court seen from our side, net at the bottom. Darker zone = they side out less after passing there (% sideout, passes). Outlined zone + arrow = target.")}`
     + `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">${D.rots.map(card).join('')}</div>`;
-  const note = `<div style="font-size:12px;color:var(--text-muted);margin-top:14px;line-height:1.55">How the target is picked: for every passer and serve type in that rotation (5+ serves), how often they side out on the first ball after his pass, pulled toward the ${lim ? 'average' : 'team rate'} when there are few serves, plus how often his pass is an error (an ace for us). The zone is where that passer passed worst (3+ passes). Pass average is shown, but sideout decides. Uses the Season, Matches and Situation filters.${lim ? ' Counts only serves passed by players on the scouting list.' : ''}</div>`;
+  const note = `<div style="font-size:12px;color:var(--text-muted);margin-top:14px;line-height:1.55">How the target is picked: for every passer and serve type in that rotation (5+ serves), how often they side out on the first ball after his pass, pulled toward the ${lim ? 'average' : 'team rate'} when there are few serves, plus how often his pass is an error (an ace for us). The zone is where that passer passed worst (3+ passes). Pass average is on the 4-point scale (${SC_PASS_KEY}); it is shown, but sideout decides. Uses the Season, Matches and Situation filters.${lim ? ' Counts only serves passed by players on the scouting list.' : ''}</div>`;
   return { strip, who, ours, cards, note };
 }
 function buildScoutServePlan(name) {
@@ -9264,12 +9264,12 @@ function buildScoutPassHit(st, fileOk, nm, name) {
       <td style="color:var(--text-muted);white-space:nowrap">${lbl}</td>
       <td class="num">${ph.k}</td><td class="num">${ph.e}</td><td class="num">${ph.b || '-'}</td><td class="num">${ph.n || '-'}</td>
       <td class="num" style="font-weight:700;color:${effTone(eff(ph), ph.n, null)}">${ph.n ? fmtEff3(eff(ph)) : '-'}</td><td class="num">${pct(ph.k, ph.n)}</td><td class="num">${pct(ph.w, ph.n)}</td><td class="num">${pct(ph.e + ph.b, ph.n)}</td>
-      <td class="num">${pgN ? passAvgFromEvals(ph.pg, pgN).toFixed(2) : '-'}</td>
+      <td class="num">${pgN ? passAvgFromEvals(ph.pg, pgN, SC_PASS_SCALE).toFixed(2) : '-'}</td>
       <td class="num" style="${BL}">${np.n || '-'}</td><td class="num">${np.n ? fmtEff3(eff(np)) : '-'}</td><td class="num">${pct(np.k, np.n)}</td><td class="num">${pct(np.w, np.n)}</td><td class="num">${pct(np.e + np.b, np.n)}</td>
       <td class="num" style="font-weight:700;${BL}">${fmtEff3(d, true)}</td></tr>`; }).join('')).join('');
   return `<div class="card-sm" style="padding:18px 20px;margin-bottom:18px">
     <div style="font-size:15px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Pass &amp; Hit - attacking right after their own pass</div>
-    <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px">Serve-receive possessions only, split by the serve they passed (vs jump spin, vs float, total). <b>Passed &amp; hit</b> = the player passed the serve and then attacked the first set. <b>Didn't pass</b> = his first-ball attacks off a set when someone else passed. FBSO% = kill on that attack, SO% = they won the rally, Err% = (errors + blocked) / attempts, Pass avg = his pass on the ${rcvPassScale}-point scale. Players with 2+ passed &amp; hit swings.</div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px">Serve-receive possessions only, split by the serve they passed (vs jump spin, vs float, total). <b>Passed &amp; hit</b> = the player passed the serve and then attacked the first set. <b>Didn't pass</b> = his first-ball attacks off a set when someone else passed. FBSO% = kill on that attack, SO% = they won the rally, Err% = (errors + blocked) / attempts, Pass avg = his pass on the 4-point scale (${SC_PASS_KEY}). Players with 2+ passed &amp; hit swings.</div>
     <div style="overflow-x:auto"><table class="sp-table" style="width:100%">
       <tr><th ${H}></th><th ${H}></th><th colspan="9" ${Hs('text-align:center')}>Passed &amp; hit</th><th colspan="5" ${Hs('text-align:center;' + BL)}>First ball - didn't pass</th><th ${H}></th></tr>
       <tr><th ${H}>Player</th><th ${H}>Serve</th><th class="num" ${H}>K</th><th class="num" ${H}>E</th><th class="num" ${H}>BLK</th><th class="num" ${H}>ATT</th><th class="num" ${H}>EFF</th><th class="num" ${H}>FBSO%</th><th class="num" ${H}>SO%</th><th class="num" ${H}>Err%</th><th class="num" ${H}>Pass avg</th>
@@ -10162,19 +10162,22 @@ const ZONE_COLORS_SR = { '1': MAROON, '5': '#888888', '6': GOLD };
 // -- Pass-scale toggle ---------------------------------------------------------
 // '4' = 4-point (#=4,+=3,!=2,-=1,/=0.5), '3' = 3-point (#=3,+=2,-=1,/=0.5)
 let rcvPassScale = '3';   // default 3-point (coaches' choice, Nov 29, 2026); 4-point stays a button
+// Scouting tabs and PDFs always use the 4-point scale, whatever the buttons say (user, Dec 30, 2026): the downloaded
+// opponent files grade passes on it. Loyola's own passing keeps following rcvPassScale.
+const SC_PASS_SCALE = '4', SC_PASS_KEY = '# 4, + 3, ! 2, - 1, / 0.5 (overpass), error 0';
 
 // Total pass points for an evals dict on the selected scale. Every pass average in
 // the dashboard is computed from raw evals through here, so the toggle applies everywhere.
 //   4-pt: #=4  +=3  !=2  -=1  /=0.5  ==0
 //   3-pt: #=3  +=2  !=2  -=1  /=0.5  ==0   (medium '!' folds into the 2-pt "good" bucket)
-function passPtsFromEvals(ev) {
+function passPtsFromEvals(ev, scale = rcvPassScale) {
   ev = ev || {};
-  if (rcvPassScale === '4')
+  if (scale === '4')
     return 4*(ev['#']||0) + 3*(ev['+']||0) + 2*(ev['!']||0) + (ev['-']||0) + 0.5*(ev['/']||0);
   return   3*(ev['#']||0) + 2*(ev['+']||0) + 2*(ev['!']||0) + (ev['-']||0) + 0.5*(ev['/']||0);
 }
-function passAvgFromEvals(ev, att) {
-  return att ? passPtsFromEvals(ev) / att : null;
+function passAvgFromEvals(ev, att, scale = rcvPassScale) {
+  return att ? passPtsFromEvals(ev, scale) / att : null;
 }
 
 function zoneAvgFromRecord(zd) {
@@ -10183,10 +10186,10 @@ function zoneAvgFromRecord(zd) {
 }
 
 // Thresholds scale with the system: 4-pt uses higher cutoffs
-function passAvgColor(v) {
+function passAvgColor(v, scale = rcvPassScale) {
   if (v === null) return 'var(--text-dim)';
-  const hi = rcvPassScale === '4' ? 3.0 : 2.0;
-  const lo = rcvPassScale === '4' ? 2.0 : 1.5;
+  const hi = scale === '4' ? 3.0 : 2.0;
+  const lo = scale === '4' ? 2.0 : 1.5;
   return v >= hi ? 'var(--hi)' : v < lo ? 'var(--lo)' : 'var(--text)';
 }
 

@@ -63,6 +63,11 @@ Every page opens on the 3-point pass scale (coaches' choice); 4-point stays a bu
 `let rcvPassScale = '3'` + `paintPassScaleBtns()` at init (static S&R / Reports toggles), player portal:
 `F.scale: '3'` in players.html. Engine: team profile `display.pass_scale` (default "3").
 
+Scouting is always 4-point (user, Dec 30, 2026: the downloaded opponent files grade passes on it): # 4, + 3, ! 2, - 1,
+/ 0.5 (overpass), error 0. `SC_PASS_SCALE` / `SC_PASS_KEY` are passed to `passAvgFromEvals()` / `passAvgColor()` by the
+player report, serve plan and Pass & Hit (page + PDFs), so the 3/4-point buttons don't change them. Color cutoffs there
+are 3.0 / 2.0. Loyola's own passing stays on `rcvPassScale`. Backup: `archive/before-scout-4pt-passing-2026-12-30/`.
+
 ---
 
 ## Data Pipeline
