@@ -396,6 +396,13 @@ The header button opens a menu (`srMenu()`, `srToggle()`) with three choices (us
   listed as no data. It sets the filters for each copy and puts them back after. Lewis = 43 pages.
 - Backup: `archive/before-scouting-report-options-2026-12-29/`.
 
+### Setting breakdown page of the scouting PDFs (Dec 30, 2026, user: the text was too small)
+- Keep table text at about 10px on the 720px page, like the other report pages (it was 5 to 8). In the PDF only (`asParts`),
+  `buildScoutSetting()` uses compact cards (`cardS`, `.stset`, `.stsum`): title + filters on one line, no frame.
+- Team PDF sections can carry `nb` (Coach notes height, 104 here instead of 200) and `min` (smallest text scale): below `min`,
+  `__runFit()` puts the rest on a "(continued)" page instead of shrinking. No current opponent needs it.
+- Scouting PDF tables have class `stt` so number headers sit over their numbers (`.data-table th` was left aligned in print).
+
 ### Scouting player tab ("Player scouting" view)
 The scouting detail has a "Team report | Player scouting" switch (`scoutView`, `setScoutView()`). Player
 scouting = a checklist of the opponent's players (`scoutPF.checked`), filters (rotation, set type, first ball /

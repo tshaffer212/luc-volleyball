@@ -4375,7 +4375,7 @@ function _writePdf(win, { sections, filters, sessionLine, kpiHTML, dateStr, copi
   // Reports are handed to the print window as sources; it packs consecutive short reports
   // onto one portrait page (text stays >= 85% size), gives a long report its own page, and
   // scales each page to fill it (very wide single reports are turned sideways).
-  const srcs = copies.map((c, i) => c.sections.map(sec => `<div class="srcsec" data-copy="${i}" data-title="${esc(sec.title)}">${sec.html}</div>`).join('')).join('');
+  const srcs = copies.map((c, i) => c.sections.map(sec => `<div class="srcsec" data-copy="${i}" data-title="${esc(sec.title)}"${sec.nb ? ` data-nb="${sec.nb}"` : ''}${sec.min ? ` data-min="${sec.min}"` : ''}>${sec.html}</div>`).join('')).join('');
   const META = JSON.stringify({ dateStr, notes: !!notes, fill: fill || '', copies: copies.map(c => ({ filters: c.filters, kpi: c.kpiHTML || '',
     sessions: c.sessionLine ? '<b>Sessions:</b> ' + esc(c.sessionLine) : '' })) }).replace(/</g, '\\u003c');
   const lead = copies.map((c, i) => c.lead ? `<div class="tail lead" data-copy="${i}">${c.lead}</div>` : '').join('');   // ready-made first page of a copy
@@ -4435,6 +4435,10 @@ function _writePdf(win, { sections, filters, sessionLine, kpiHTML, dateStr, copi
   .fit.stretch .fit-col{flex:1 1 auto;min-width:0}
   .fit.stretch table{width:100%}
   .fit .xlsx-tbl th,.fit .xlsx-tbl td,.fit .data-table th,.fit .data-table td{padding-top:var(--py,3px)!important;padding-bottom:var(--py,3px)!important}
+  .stt th.num{text-align:right}
+  .stset{margin-bottom:9px} .stset .sth{display:flex;align-items:baseline;gap:10px;margin-bottom:1px} .stset .sth b{font-size:11.5px;letter-spacing:.5px;text-transform:uppercase} .stset .sth span{font-size:9.5px;color:var(--text-muted)}
+  .fit .stset td,.fit .stset th,.stset td,.stset th{padding:calc(var(--py,3px) - 1.5px) 6px!important;line-height:1.3} .stset td,.stset td span{font-size:10.5px!important} .stset td div[title]{font-size:9.5px!important} .stset th{font-size:9.5px!important}
+  .stsum{gap:22px!important;margin-bottom:9px!important} .stsum>div>div:nth-child(2){font-size:20px!important;line-height:1.15} .stsum>div:last-child>div:nth-child(2){font-size:10px!important;line-height:normal} .stsum>div:last-child>div:first-child,.stsum>div:last-child>div:last-child{margin:2px 0!important} .stsum>div>div:first-child,.stsum>div:last-child>div:last-child{font-size:10px!important}
   .xlsx-dim{color:var(--text-dim)} .num{text-align:right} .gold{color:var(--maroon)} .green{color:var(--green)} .red{color:var(--red)}
   .table-scroll{max-height:none!important;overflow:visible!important;box-shadow:none!important;border:none!important}
   .card{border:none!important;box-shadow:none!important;padding:0!important;background:none!important}
@@ -4500,15 +4504,15 @@ ${css || ''}${notes ? NOTE_CSS : ''}</style></head><body>
       var raw = blocksOf(el), withHd = raw.map(function(b){ return b.cloneNode(true); });
       var hd = document.createElement('div'); hd.className = 'sechd'; hd.textContent = el.dataset.title;
       if (withHd.length) { var w = document.createElement('div'); w.appendChild(hd); w.appendChild(withHd[0]); withHd[0] = w; } else withHd = [hd];
-      return { copy: +el.dataset.copy, title: el.dataset.title, raw: raw, rawS: raw.map(sizeOf), hd: withHd, hdS: withHd.map(sizeOf) };
+      return { copy: +el.dataset.copy, title: el.dataset.title, nb: +el.dataset.nb || 200, min: +el.dataset.min || 0, raw: raw, rawS: raw.map(sizeOf), hd: withHd, hdS: withHd.map(sizeOf) };
     });
     document.getElementById('srcs').remove();
     var many = secs.length > 1 || !!document.querySelector('.tail');
-    function makeSheet(titles, first, C) {
+    function makeSheet(titles, first, C, nb) {
       var sh = document.createElement('div'); sh.className = 'sheet';
       sh.innerHTML = '<div class="page"><div class="pdf-hdr"><div><div class="pdf-hdr-title">Loyola Men&#39;s Volleyball</div><div class="pdf-hdr-sub"></div></div><div class="pdf-date"></div></div>' +
         '<div class="pdf-filters"></div>' + (first && C.sessions ? '<div class="pdf-sessions"></div>' : '') +
-        (first && C.kpi ? '<div class="pdf-kpis"></div>' : '') + '<div class="page-body"></div>' + (META.notes ? '<div class="nb" style="height:200px"><div class="nl">Coach notes</div><div class="fld"></div></div>' : '') + '</div>';
+        (first && C.kpi ? '<div class="pdf-kpis"></div>' : '') + '<div class="page-body"></div>' + (META.notes ? '<div class="nb" style="height:' + (nb || 200) + 'px"><div class="nl">Coach notes</div><div class="fld"></div></div>' : '') + '</div>';
       sh.querySelector('.pdf-hdr-sub').textContent = titles.join(', ');
       sh.querySelector('.pdf-date').textContent = 'Generated ' + META.dateStr + (many ? ', Page 88 of 88' : '');     // room for the real number, filled in below
       sh.querySelector('.pdf-filters').innerHTML = C.filters;
@@ -4526,6 +4530,17 @@ ${css || ''}${notes ? NOTE_CSS : ''}</style></head><body>
     var avail = [true, false].map(function(first) {
       var t = makeSheet(['x'], first, C); var r = { w: t.body.clientWidth - 30, h: t.body.clientHeight - 14 }; t.sheet.remove(); return r;
     });
+    // A section with a smallest text scale (data-min) runs onto a second page instead of shrinking below it
+    secs = [].concat.apply([], secs.map(function(x, i) {
+      var A = avail[i ? 1 : 0], n = x.raw.length, H = A.h + (META.notes ? 200 - x.nb : 0);
+      if (!x.min || n < 2 || bestFit(x.rawS, A.w, H).s >= x.min) return [x];
+      var tot = 0, acc = 0, k = 0; x.rawS.forEach(function(z) { tot += z.h; });
+      while (k < n - 1 && (k === 0 || acc + x.rawS[k].h <= tot * 0.62)) acc += x.rawS[k++].h;
+      return [[0, k], [k, n]].map(function(q, j) {
+        var raw = x.raw.slice(q[0], q[1]), S = x.rawS.slice(q[0], q[1]);
+        return { copy: x.copy, title: x.title + (j ? ' (continued)' : ''), nb: x.nb, min: x.min, alone: 1, raw: raw, rawS: S, hd: raw, hdS: S };
+      });
+    }));
     // Put consecutive reports on one page while everything still prints at >= 85% text size
     var groups = [], cur = [];
     for (var i = 0; i < secs.length; i++) {
@@ -4533,13 +4548,13 @@ ${css || ''}${notes ? NOTE_CSS : ''}</style></head><body>
       var trial = cur.concat([i]), sz = [];
       trial.forEach(function(k){ sz = sz.concat(secs[k].hdS); });
       var Av = avail[groups.length === 0 ? 0 : 1];
-      if (bestFit(sz, Av.w, Av.h).s >= MIN_MERGE) cur = trial; else { groups.push(cur); cur = [i]; }
+      if (!secs[i].alone && !secs[cur[0]].alone && bestFit(sz, Av.w, Av.h).s >= Math.max(MIN_MERGE, secs[i].min, secs[cur[0]].min)) cur = trial; else { groups.push(cur); cur = [i]; }
     }
     if (cur.length) groups.push(cur);
     groups.forEach(function(g, gi) {
       var shared = g.length > 1, blocks = [], sizes = [];
       g.forEach(function(k){ blocks = blocks.concat(shared ? secs[k].hd : secs[k].raw); sizes = sizes.concat(shared ? secs[k].hdS : secs[k].rawS); });
-      var t = makeSheet(g.map(function(k){ return secs[k].title; }), gi === 0, C);
+      var t = makeSheet(g.map(function(k){ return secs[k].title; }), gi === 0, C, shared ? 0 : secs[g[0]].nb);
       var page = t.page, body = t.body;
       function fitFor(W, H) { page.style.width = W + 'px'; page.style.height = H + 'px'; return bestFit(sizes, body.clientWidth - 30, body.clientHeight - 14); }
       var bP = fitFor(720, 960), bL = shared ? null : fitFor(960, 720);
@@ -8948,7 +8963,7 @@ function _stRotTables(name) {
       + `<td class="num"><b style="color:${effTone(a.eff, a.att, null)}">${a.att ? fmtEff3(a.eff) : '-'}</b></td><td class="num">${a.att ? a.k_pct + '%' : '-'}</td>`
       + cats.map((c, i) => `<td class="num"${i ? '' : ' style="border-left:1px solid #cfcac0"'}>${pct(bz[c] || 0, bz.n)}</td>`).join('') + `</tr>`;
   }).join('');
-  const t1 = `<h3>Rotation breakdown - all attacks, and where the ball was set</h3><div style="font-size:9px;color:var(--text-muted);margin:2px 0 6px;white-space:normal;max-width:680px">${SC_ALL_ATK_NOTE}</div><table class="data-table"><tr><th></th><th class="num">ATT</th><th class="num">K</th><th class="num">E</th><th class="num">BLK</th><th class="num">EFF</th><th class="num">K%</th>`
+  const t1 = `<h3>Rotation breakdown - all attacks, and where the ball was set</h3><div style="font-size:9px;color:var(--text-muted);margin:2px 0 6px;white-space:normal;max-width:680px">${SC_ALL_ATK_NOTE}</div><table class="data-table stt"><tr><th></th><th class="num">ATT</th><th class="num">K</th><th class="num">E</th><th class="num">BLK</th><th class="num">EFF</th><th class="num">K%</th>`
     + cats.map((c, i) => `<th class="num"${i ? '' : ' style="border-left:1px solid #cfcac0"'}>${sw(c)}${SM_CAT_SHORT[c]}</th>`).join('') + `</tr>${atkRows}</table>`;
   const v = x => (x === null || x === undefined) ? '-' : x + '%';
   const rcvRows = [1, 2, 3, 4, 5, 6].map(r => {
@@ -8959,7 +8974,7 @@ function _stRotTables(name) {
   }).join('');
   const g = l => `<th colspan="3" style="text-align:center;border-left:1px solid #cfcac0">${l}</th>`;
   const sub = `<th class="num" style="border-left:1px solid #cfcac0">Rcv</th><th class="num">In-Sys%</th><th class="num">FBSO%</th>`;
-  const t2 = `<h3>Receiving by rotation - vs jump spin / vs float / total</h3><table class="data-table"><tr><th></th>${g('vs Jump spin')}${g('vs Float')}${g('Total')}</tr><tr><th></th>${sub}${sub}${sub}</tr>${rcvRows}</table>`;
+  const t2 = `<h3>Receiving by rotation - vs jump spin / vs float / total</h3><table class="data-table stt"><tr><th></th>${g('vs Jump spin')}${g('vs Float')}${g('Total')}</tr><tr><th></th>${sub}${sub}${sub}</tr>${rcvRows}</table>`;
   return t1 + t2;
 }
 
@@ -8987,7 +9002,7 @@ function _scTeamPdf(name, copy) {          // the Team report's PDF sections, fi
     .split('font-size:12px;color:var(--text-muted);margin-bottom:10px">').join('font-size:12px;color:var(--text-muted);margin-bottom:10px;max-width:640px;white-space:normal">');
   const sections = byPass && !P.sz ? [] : [
     ...(byPass ? [] : [{ title: `${name} - Overview and rotations`, html: _stRotTables(name) }]),
-    { title: `${name} - Setting breakdown`, html: key + slim(P.set) },
+    { title: `${name} - Setting breakdown`, html: key.replace('font-size:9px', 'font-size:9.5px').replace('max-width:680px', 'max-width:690px') + slim(P.set), nb: 104, min: 0.88 },
   ];
   if (P.pz || P.sz) sections.push({ title: `${name} - Where they passed and set from (vs jump spin / vs float / total)`, html: slim((byPass && copy.pass === 'T' ? '' : P.pz || '') + (P.sz || '')) });
   if (P.cross) sections.push({ title: `${name} - Where the pass went from each passing zone`, html: slim(P.cross) });
@@ -9235,7 +9250,7 @@ function buildScoutSetting(name, asParts) {   // asParts = return the pieces (te
   const pc = (n, d) => d ? Math.round(n / d * 100) + '%' : '-';
   const H = 'style="font-size:12px;color:var(--text-muted);text-transform:uppercase;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap"';
   const Hs = extra => H.slice(0, -1) + ';' + extra + '"';
-  const T = (head, body) => `<div style="overflow-x:auto"><table class="data-table" style="width:100%">${head}${body}</table></div>`;
+  const T = (head, body) => `<div style="overflow-x:auto"><table class="data-table${asParts ? ' stt' : ''}" style="width:100%">${head}${body}</table></div>`;
   const atkCells = o => `<td class="num" style="color:var(--green)">${o.k}</td><td class="num" style="color:var(--red)">${o.e}</td><td class="num">${o.b || '-'}</td><td class="num">${o.a}</td><td class="num" style="font-weight:700;color:${eClr(eff(o), o.a)}">${fE(eff(o))}</td><td class="num">${pc(o.k, o.a)}</td>`;
   const ATK_HEAD = `<th class="num" ${H}>K</th><th class="num" ${H}>E</th><th class="num" ${H}>BLK</th><th class="num" ${H}>ATT</th><th class="num" ${H}>EFF</th><th class="num" ${H}>K%</th>`;
   const distBar = o => { const t = o.a || 1;
@@ -9246,11 +9261,14 @@ function buildScoutSetting(name, asParts) {   // asParts = return the pieces (te
   const legend = `<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--text-muted);margin:4px 0 10px">${SC_CATS.map(c => `<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${SC_CAT_CLR[c]};margin-right:5px"></span>${SC_CAT_LBL[c]}</span>`).join('')}</div>`;
   const card = (title, sub, body) => `<div class="card-sm" style="padding:18px 20px;margin-bottom:18px">${title ? `<div style="font-size:15px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">${title}</div>` : ''}${sub ? `<div style="font-size:12px;color:var(--text-muted);margin-bottom:10px">${sub}</div>` : ''}${body}</div>`;
 
+  // PDF: title and filters on one line, no frame or side padding, so the tables get the room (user, Dec 30, 2026: the text printed too small)
+  const cardS = asParts ? (title, sub, body) => `<div class="stset"><div class="sth"><b>${title}</b><span>${sub}</span></div>${body}</div>` : card;
+
   if (!rows.length) return asParts ? { set: '<div class="empty">No sets match these filters.</div>' } : controls + '<div class="empty">No sets match these filters.</div>';
 
   // -- Summary --
   const all = z(); rows.forEach(r => add(all, r)); scBase = eff(all);
-  const summary = `<div style="display:flex;gap:26px;flex-wrap:wrap;align-items:center;margin-bottom:16px">
+  const summary = `<div${asParts ? ' class="stsum"' : ''} style="display:flex;gap:26px;flex-wrap:wrap;align-items:center;margin-bottom:16px">
       <div><div style="font-size:12px;color:var(--text-muted)">Sets</div><div style="font-size:28px;font-weight:800">${all.a}</div></div>
       <div><div style="font-size:12px;color:var(--text-muted)">Attack Eff off these sets</div><div style="font-size:28px;font-weight:800;color:var(--text)">${fE(eff(all))}</div></div>
       <div><div style="font-size:12px;color:var(--text-muted)">Kill %</div><div style="font-size:28px;font-weight:800">${pc(all.k, all.a)}</div></div>
@@ -9309,10 +9327,10 @@ function buildScoutSetting(name, asParts) {   // asParts = return the pieces (te
 
   const P = {};
   P.grid = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(520px,1fr));gap:18px">
-      ${card('By Hitter', filtLbl, T(`<tr><th ${H}>Hitter</th>${ATK_HEAD}<th class="num" ${H}>Share</th><th ${H}>Top sets</th></tr>`, hitRows))}
-      ${card('By Set Type', filtLbl, T(`<tr><th ${H}>Set type</th>${ATK_HEAD}<th class="num" ${H}>Share</th></tr>`, comboRows))}
+      ${cardS('By Hitter', filtLbl, T(`<tr><th ${H}>Hitter</th>${ATK_HEAD}<th class="num" ${H}>Share</th><th ${H}>Top sets</th></tr>`, hitRows))}
+      ${cardS('By Set Type', filtLbl, T(`<tr><th ${H}>Set type</th>${ATK_HEAD}<th class="num" ${H}>Share</th></tr>`, comboRows))}
     </div>`;
-  P.rot = card('By Rotation - Attacks Off a Set', `Only attacks right after a set. ${scoutF.setter === 'all' ? 'All setters' : nm(scoutF.setter)}, ${passLbl}, where they set the ball in each rotation`,
+  P.rot = cardS('By Rotation - Attacks Off a Set', `Only attacks right after a set. ${scoutF.setter === 'all' ? 'All setters' : nm(scoutF.setter)}, ${passLbl}, where they set the ball in each rotation`,
       T(`<tr><th ${H}>Rot</th><th class="num" ${H}>Sets</th><th ${H}>Set distribution</th>${ATK_HEAD}<th ${H}>Top sets</th></tr>`, rotRows));
   P.pz = card('Set Distribution by Where the Pass Was Taken', `First-ball sets only, split by the serve they passed, ${filtLbl}${scoutF.pass === 'T' ? ' - pick a pass type (transition has no serve-receive pass)' : ''}`,
       pzRows ? T(sgHead('Pass taken in'), pzRows) : '<div class="empty">No first-ball sets for these filters.</div>');
