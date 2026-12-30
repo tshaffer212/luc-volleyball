@@ -48,6 +48,12 @@
       "season": "Spring 2027",
       "type": "scout",
       "scout": true
+    },
+    {
+      "folder": "Fall 2027 Scout",
+      "season": "Fall 2027",
+      "type": "scout",
+      "scout": true
     }
   ]
 }
