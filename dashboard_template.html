@@ -8915,11 +8915,11 @@ function exportServePlanPDF() {
     dateStr: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) });
 }
 
-// =========================== SCOUTING: SET STARTS AND SUBS (5th report) ===========================
+// =========================== SCOUTING: SET STARTS AND SUBS (5th report), shown as "The Dan Friend Dance" (user, Dec 30, 2026) ===========================
 // Its own tab and one-section PDF. Cards from buildScoutStarts(). Not in the Team report any more (user, Dec 29, 2026).
 function buildScoutStartsTab(name) {
   return `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px"><div style="font-size:13px;color:var(--text-muted)">How they start sets, what they change after losing or winning a set, and who they sub in and when.</div>
-    <button class="scout-back" onclick="exportScoutStartsPDF()" title="Set starts and substitutions as a PDF, with the filters shown on the page">Export set starts and subs to PDF</button></div>`
+    <button class="scout-back" onclick="exportScoutStartsPDF()" title="The Dan Friend Dance (set starts and substitutions) as a PDF, with the filters shown on the page">Export The Dan Friend Dance to PDF</button></div>`
     + buildScoutStarts(name);
 }
 // Print version: fixed-width cards so long text wraps instead of stretching the page
@@ -8934,8 +8934,8 @@ function exportScoutStartsPDF() {
   const filters = `<span><b>Opponent:</b> ${name}</span><span><b>Season:</b> ${season === 'all' ? 'All seasons' : season}</span>`
     + `<span><b>Matches:</b> ${scFiles ? scFileList(name).filter(f => scFiles.has(f.fi)).map(scFileLabel).join(', ') : 'all'}</span>` + slPdfLine(name)
     + `<span><b>Situation:</b> ${scRZ() ? 'red zone only (substitutions; set starts use every set)' : 'all rallies'}</span>`;
-  const sections = [{ title: `${name} - Set starts and substitutions`, html: _stStartsPdf(name) }];
-  sections.docTitle = `${name} - Set starts and substitutions`;
+  const sections = [{ title: `${name} - The Dan Friend Dance`, html: _stStartsPdf(name) }];
+  sections.docTitle = `${name} - The Dan Friend Dance`;
   const win = window.open('', '_blank', 'width=1200,height=900');
   if (!win) { alert('Please allow pop-ups for this page to export the PDF.'); return; }
   _writePdf(win, { sections, filters, sessionLine: '', kpiHTML: '',
@@ -9573,7 +9573,7 @@ function renderScoutDetail(name) {
       <!-- Team report / Player scouting switch -->
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px">
       <div style="display:flex;gap:0;border:1px solid var(--text);border-radius:4px;overflow:hidden;width:max-content">
-        ${[['team', 'Team report'], ['players', 'Player scouting'], ['setmap', 'Setter locations'], ['serve', 'Serve plan'], ['starts', 'Set starts and subs']].map(([v, l]) => `<button onclick="setScoutView('${v}')" style="padding:8px 18px;font-size:14px;font-weight:600;border:none;cursor:pointer;background:${scoutView === v ? 'var(--maroon)' : 'transparent'};color:${scoutView === v ? '#fff' : 'var(--text)'}">${l}</button>`).join('')}
+        ${[['team', 'Team report'], ['players', 'Player scouting'], ['setmap', 'Setter locations'], ['serve', 'Serve plan'], ['starts', 'The Dan Friend Dance']].map(([v, l]) => `<button onclick="setScoutView('${v}')" style="padding:8px 18px;font-size:14px;font-weight:600;border:none;cursor:pointer;background:${scoutView === v ? 'var(--maroon)' : 'transparent'};color:${scoutView === v ? '#fff' : 'var(--text)'}">${l}</button>`).join('')}
       </div>
       <div style="display:flex;align-items:center;gap:8px"><span style="font-size:13px;color:var(--text-muted)">Matches</span>${scFilesPicker(name)}${slPicker(name)}</div>
       ${scoutView === 'team' ? `<button class="scout-back" onclick="exportScoutTeamPDF()" title="Team report as a PDF, with the filters shown on the page">Export team report to PDF</button>` : ''}

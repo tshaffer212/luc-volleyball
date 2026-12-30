@@ -332,6 +332,8 @@ The Team report page ends with the Setting Breakdown / Pass & Hit. Display only:
 Backup: `archive/before-team-report-combos-files-removed-2026-12-29/`.
 
 ### Scouting set starts and subs (5th report, Dec 29, 2026, user request)
+Shown as "The Dan Friend Dance" (user, Dec 30, 2026: Loyola's dashboard and players' page only, other teams' versions keep "Set starts and subs";
+tab, PDF button and PDF title; data and code names unchanged).
 Fifth view in the scouting switch: "Set starts and subs" (`scoutView` = 'starts', `#scout-view-starts`,
 `buildScoutStartsTab(name)`), coach dashboard and player portal. Three cards
 (`buildScoutStarts()`: Starting Rotation, Next Set, Substitutions During a Set), same filters as the other views. PDF "Export set
