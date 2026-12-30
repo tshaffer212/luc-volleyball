@@ -204,6 +204,7 @@ def main():
                     'player_data',
                     'build_player_portal.py',
                     'seasons.json',
+                    'team_abbr.json',
                     'upload.py',
                     'upload_page.html',
                     'Upload DVW.command',
@@ -222,6 +223,10 @@ def main():
                         ['git', 'commit', '-m', f'auto: dashboard update {ts}'],
                         cwd=HERE, check=True
                     )
+                # Also push commits an earlier run made but could not push (the scheduled update commits without pushing)
+                ahead = subprocess.run(['git', 'rev-list', '--count', '@{u}..HEAD'], cwd=HERE,
+                                       stdout=subprocess.PIPE, universal_newlines=True).stdout.strip()
+                if ahead not in ('', '0'):
                     subprocess.run(['git', 'push'], cwd=HERE, check=True)
                     print("  ✅  Dashboard pushed — coaches will see the update on refresh.\n")
                 else:

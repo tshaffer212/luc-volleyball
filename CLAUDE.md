@@ -168,6 +168,17 @@ open('dashboard.html','w').write(t.replace('__DASHBOARD_DATA__', data))
 - Scout dedup (parse_dvw `merge_session`) now also skips a file already read from the same folder (folder + file
   name from `filepath`): `parse_date` picks the non-future reading of an ambiguous date like 01/11/2026, so the
   same file could get a new date (Nov 1 once that passed) and slip past the opponent + date check.
+- Same-match rule for scouting files (Dec 30, 2026, replaces opponent + date): `same_scout_match()` in parse_dvw.py = same
+  two teams + same serve order (ratio >= 0.7; known duplicates 1.0, different matches 0.37 at most), any date. Two
+  matches on one date both count. upload.py `same_as_filed()` uses it too. It let in UM vs WIND, NKU2, NKU4, MCK2, Man2.
+- `fit_date_to_season()`: a "Spring YYYY" file dated Jun-Nov whose day/month swap to Jan-May is swapped (NKU1, Pepp1,
+  UCLA vs MCK were stored as Jul 2 / Oct 1).
+- Publishing: "Watch Downloads.command" now starts the watcher with `--push` (rebuild + publish). `rebuild.py` also
+  pushes commits an earlier run could not push. The scheduled "auto: dashboard update" run (not on this Mac; where it
+  runs is unknown) commits without pushing. The watcher publishes whatever is in the folder, so make template edits in
+  a scratch copy, not here. An edited file under the same name is still ignored (user, Dec 29, 2026).
+- Opponent names can hold an apostrophe ("Windsor University (Men's)"): never put a name inside an inline onclick
+  string; use a data attribute (`data-opp`). Backup for all of this: `archive/before-update-fixes-2026-12-30/`.
 - Scouting folders now carry the plain season label ("Spring 2026 Scout" folder -> season "Spring 2026") so the
   scouting Season filter has one entry per season (the old "Spring 2026 Scout" label only existed on duplicates).
 - Known, not fixed: all 71 Spring 2025 sessions are typed "match", including 44 Loyola-vs-Loyola practice files.

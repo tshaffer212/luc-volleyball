@@ -11,13 +11,12 @@ When a .dvw file finishes downloading (from VolleyMetrics or anywhere else) it:
   2. files it if nothing looks off: the download is moved into Volleyball DVW Files/<folder> (under its standard
      name, e.g. "LOY vs UCLA (3-23).dvw"), so nothing is left behind in Downloads;
   3. moves duplicates to Volleyball DVW Files/_duplicates/<folder>/: the exact same file already filed, or the same
-     match already on the dashboard under another name. (If a duplicate is really a corrected version that should
+     match (same teams and serve order) already on the dashboard under another name. (If a duplicate is really a corrected version that should
      replace the old one, drop it from there on the upload page.)
   4. leaves a file in Downloads and tells you why if it needs a decision (a different version of a file that's
      already there, the wrong-looking season, a file it can't read). Drop those on the upload page;
-  5. waits until downloads stop for a few seconds, then rebuilds the dashboard ONCE for the whole batch. It does
-     NOT push to GitHub (use the upload page's "Rebuild only" with the push box ticked, or Terminal), unless you
-     start it with --push.
+  5. waits until downloads stop for a few seconds, then rebuilds the dashboard ONCE for the whole batch and
+     publishes it to GitHub ("Watch Downloads.command" starts it with --push; without --push it only rebuilds).
 A Mac notification says what happened; watch_downloads.log keeps the history.
 
 Only files downloaded after the watcher was first started are handled (it remembers that time in

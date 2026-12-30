@@ -22,6 +22,7 @@ import sys
 import json
 import os
 import glob
+import difflib
 import argparse
 from datetime import datetime
 from collections import Counter
@@ -239,6 +240,15 @@ def parse_date(raw):
         if c <= today:
             return c
     return candidates[0]
+
+
+def fit_date_to_season(d, season_label):
+    """A "Spring YYYY" file dated June-November whose day and month swap to January-May was read the wrong way round
+    (02/07/2026 = Feb 7, not July 2): return the swapped date. Anything else is returned unchanged."""
+    m = re.match(r'(\d{4})-(\d{2})-(\d{2})$', d or '')
+    if m and (season_label or '').startswith('Spring ' + m.group(1)) and 6 <= int(m.group(2)) <= 11 and 1 <= int(m.group(3)) <= 5:
+        return '%s-%s-%s' % (m.group(1), m.group(3), m.group(2))
+    return d
 
 
 def parse_players(lines):
@@ -550,6 +560,7 @@ def parse_dvw(filepath, season=None, session_type=None, is_scout=False):
         match_date = date_with_month_day(raw_d, std_md, season_label) or match_date
     elif not match_date:
         match_date = infer_date_from_filename(filename, season_label)
+    match_date = fit_date_to_season(match_date, season_label)
 
     # ── [3TEAMS] ────────────────────────────────────────────────────────────
     team_lines = sections.get('3TEAMS', [])
@@ -893,14 +904,42 @@ def load_dataset(path):
     }
 
 
+def _team_norm(t):
+    t = re.sub(r"\(.*?\)|\b(men'?s|women'?s|university|college|of|the)\b", ' ', (t or '').lower())
+    return re.sub(r'[^a-z0-9]', '', t)
+
+
+def _same_team(a, b):
+    a, b = _team_norm(a), _team_norm(b)
+    return bool(a and b) and (a == b or (min(len(a), len(b)) >= 4 and (a in b or b in a)))
+
+
+def same_scout_match(a, b):
+    """True when two parsed scouting files are the same match: same two teams and the same serve order (who served,
+    in order). Known duplicates score 1.0, even when coded twice; different matches between the same two teams
+    0.37 at most (Dec 30, 2026). With too few serves to compare, same teams + same date counts as the same match."""
+    straight = _same_team(a.get('home_team'), b.get('home_team')) and _same_team(a.get('away_team'), b.get('away_team'))
+    flipped = _same_team(a.get('home_team'), b.get('away_team')) and _same_team(a.get('away_team'), b.get('home_team'))
+    if not (straight or flipped):
+        return False
+    other = {'home': 'away', 'away': 'home'}
+    def serves(s, flip):
+        return [(other.get(x.get('team_side')) if flip else x.get('team_side'), str(x.get('player_num')))
+                for x in s.get('actions', []) if x.get('skill_code') == 'S']
+    sa, sb = serves(a, False), serves(b, not straight)
+    if min(len(sa), len(sb)) < 20:
+        return a.get('date') == b.get('date')
+    return difflib.SequenceMatcher(None, sa, sb, autojunk=False).ratio() >= 0.7
+
+
 def merge_session(dataset, session, is_scout=False):
     """
     Add a parsed session to the dataset.
 
     Duplicate detection:
       - For Loyola files: deduplicate by (date + session_type) or filename.
-      - For scout files: allow same team on different dates; deduplicate by
-        (opponent + date) so the same game isn't double-counted if re-exported.
+      - For scout files: same file from the same folder, or the same match under another name
+        (same_scout_match: same teams + same serve order). Two matches on one date both count.
     """
     target_list = dataset['scout_sessions'] if is_scout else dataset['sessions']
 
@@ -914,14 +953,10 @@ def merge_session(dataset, session, is_scout=False):
         if fk[1] and any(_folder_file(s) == fk for s in target_list):
             print(f"  [skip] {session['file']} ({fk[0]}) already in dataset", file=sys.stderr)
             return False
-        # Dedup by opponent + date
-        key = (session.get('opponent', ''), session.get('date', ''))
-        existing_keys = {
-            (s.get('opponent', ''), s.get('date', ''))
-            for s in target_list
-        }
-        if key[0] and key[1] and key in existing_keys:
-            print(f"  [skip-dup] {session['file']} ({key})", file=sys.stderr)
+        # The same match already in the dataset under another file name -> skip
+        twin = next((s for s in target_list if same_scout_match(s, session)), None)
+        if twin:
+            print(f"  [skip-dup] {session['file']} (same match as {twin.get('file')})", file=sys.stderr)
             return False
     else:
         # Dedup by (season + filename) — same filename can appear across different seasons

@@ -482,11 +482,11 @@ def check(res, cfg):
         h, a = res.get('home'), res.get('away')
         itself = lambda s: s['file'] == name and (scout or s['season'] == cfg['season'])
         if scout:
-            same = [s for s in idx['scout'] if s['date'] == res['date'] and not itself(s)
-                    and same_pair(h, a, s['home_team'], s['away_team'])]
+            same = [s for s in idx['scout'] if not itself(s) and same_pair(h, a, s['home_team'], s['away_team'])
+                    and same_as_filed(st['path'], cfg, s, res['date'])]
             if same:
                 W.append('Looks like the same match as "%s", which is already in scouting. It would be skipped as a '
-                         'duplicate (same team and date).' % same[0]['file'])
+                         'duplicate (same teams and serve order).' % same[0]['file'])
                 res['dup_of'], res['dup_msg'] = same[0]['file'], W[-1]
         elif res.get('type') == 'match':
             opp = opp_of(h, a)
@@ -502,6 +502,19 @@ def check(res, cfg):
             if same:
                 N.append('There is already a practice on %s ("%s"). If this is the same practice it would be counted '
                          'twice.' % (res['date'], same[0]['file']))
+
+
+def same_as_filed(path, cfg, s, date):
+    """Is this staged scouting file the same match as s, a scouting file already on the dashboard? Compares the two
+    files (parse_dvw.same_scout_match); if the filed one can't be found or read, same date = same match."""
+    for r in load_seasons():
+        p = DVW_ROOT / r['folder'] / s['file']
+        if r['scout'] and r['season'] == s['season'] and p.exists():
+            try:
+                return parse_dvw.same_scout_match(parse_quiet(p, r), parse_quiet(path, cfg))
+            except Exception:
+                break
+    return s['date'] == date
 
 
 def glob_escape(s):
