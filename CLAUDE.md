@@ -374,6 +374,11 @@ rules as the Reports card; atk rows carry passer + rally won), and two charts (`
   2026): where the setter set from = left / middle / right, each split on the net / off the net (`SC_SET_SPOTS`: left 4 |
   5+7, middle 3 | 6+8, right 2 | 1+9). `.sc-cross` CSS keeps the three grids side by side with no scrolling at 1440px.
   Backup: `archive/before-set-zones-three-2026-12-29/`.
+- Rotation numbers in the Team report (user, Dec 30, 2026): "Rotation Breakdown - All Attacks" (page cards + PDF
+  `_stRotTables()`) counts every attack; "By Rotation - Attacks Off a Set" (`buildScoutSetting()`) counts only attacks right
+  after a set, so its totals are lower. Both take set percentages from the same sets (`scRotSets()`, setting.sets, dumps
+  included), NOT from `rotations[r].set.by_zone` (that one credits a set to the team's next attack in the rally).
+  Backup: `archive/before-rotation-labels-2026-12-30/`.
 - Data: `opp_rotation_stats[opp].players` from `compute_scout_players()` (see its docstring for row layouts).
 - Third view "Setter locations" (`buildScoutSetterMap()`, state `scoutMap`): their half court as the 9 DVW
   zones (seen from Loyola's side, net at the bottom: 1 6 5 / 9 8 7 / 2 3 4), each zone = the set distribution

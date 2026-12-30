@@ -8863,19 +8863,29 @@ function exportScoutStartsPDF() {
     dateStr: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) });
 }
 
+// Set distribution per rotation for the "All attacks" rotation views: the same sets as "By rotation - attacks off a set"
+// (setting.sets; matches, red zone and scouting list apply, dumps count), so the percentages always agree.
+function scRotSets(name) {
+  const st = DATA.opp_rotation_stats?.[name]?.setting, out = {};
+  (st?.sets || []).forEach(r => {
+    if (!r[1] || !scFileOk(r[0], st.files) || (scRZ() && !r[13]) || !slOk(name, r[3])) return;
+    const o = out[r[1]] || (out[r[1]] = { n: 0 }); o.n++; o[r[9]] = (o[r[9]] || 0) + 1;
+  });
+  return out;
+}
+const SC_ALL_ATK_NOTE = 'Attack numbers count every attack, including overpasses and balls hit without a set. Set percentages count only attacks right off a set (all setters, all passes), setter dumps included.';
 function _stRotTables(name) {
   const rots = scAgg(name).rotations || {};
-  const cats = ['Left', 'Quick', 'Right', 'Dball', 'BIC'];
+  const cats = SC_CATS, sets = scRotSets(name);
   const sw = c => `<span style="display:inline-block;width:8px;height:8px;border-radius:1px;margin-right:3px;background:${SC_CAT_CLR[c]}"></span>`;
   const pct = (n, d) => d ? Math.round(n / d * 100) + '%' : '-';
   const atkRows = [1, 2, 3, 4, 5, 6].map(r => {
-    const rv = rots[String(r)] || {}, a = rv.atk || {}, st = rv.set || {}, bz = st.by_zone || {};
-    const tot = cats.reduce((t, c) => t + (bz[c] || 0), 0);
+    const rv = rots[String(r)] || {}, a = rv.atk || {}, bz = sets[r] || { n: 0 };
     return `<tr><td><b>Rotation ${r}</b></td><td class="num">${a.att || 0}</td><td class="num">${a.k || 0}</td><td class="num">${a.e || 0}</td><td class="num">${a.bk || '-'}</td>`
       + `<td class="num"><b style="color:${effTone(a.eff, a.att, null)}">${a.att ? fmtEff3(a.eff) : '-'}</b></td><td class="num">${a.att ? a.k_pct + '%' : '-'}</td>`
-      + cats.map((c, i) => `<td class="num"${i ? '' : ' style="border-left:1px solid #cfcac0"'}>${pct(bz[c] || 0, tot)}</td>`).join('') + `</tr>`;
+      + cats.map((c, i) => `<td class="num"${i ? '' : ' style="border-left:1px solid #cfcac0"'}>${pct(bz[c] || 0, bz.n)}</td>`).join('') + `</tr>`;
   }).join('');
-  const t1 = `<h3>Rotation breakdown - attack and where the ball was set</h3><table class="data-table"><tr><th></th><th class="num">ATT</th><th class="num">K</th><th class="num">E</th><th class="num">BLK</th><th class="num">EFF</th><th class="num">K%</th>`
+  const t1 = `<h3>Rotation breakdown - all attacks, and where the ball was set</h3><div style="font-size:9px;color:var(--text-muted);margin:2px 0 6px;white-space:normal;max-width:680px">${SC_ALL_ATK_NOTE}</div><table class="data-table"><tr><th></th><th class="num">ATT</th><th class="num">K</th><th class="num">E</th><th class="num">BLK</th><th class="num">EFF</th><th class="num">K%</th>`
     + cats.map((c, i) => `<th class="num"${i ? '' : ' style="border-left:1px solid #cfcac0"'}>${sw(c)}${SM_CAT_SHORT[c]}</th>`).join('') + `</tr>${atkRows}</table>`;
   const v = x => (x === null || x === undefined) ? '-' : x + '%';
   const rcvRows = [1, 2, 3, 4, 5, 6].map(r => {
@@ -9199,7 +9209,7 @@ function buildScoutSetting(name, asParts) {   // asParts = return the pieces (te
       ${card('By Hitter', filtLbl, T(`<tr><th ${H}>Hitter</th>${ATK_HEAD}<th class="num" ${H}>Share</th><th ${H}>Top sets</th></tr>`, hitRows))}
       ${card('By Set Type', filtLbl, T(`<tr><th ${H}>Set type</th>${ATK_HEAD}<th class="num" ${H}>Share</th></tr>`, comboRows))}
     </div>`;
-  P.rot = card('By Rotation', `${scoutF.setter === 'all' ? 'All setters' : nm(scoutF.setter)}, ${passLbl}, where they set the ball in each rotation`,
+  P.rot = card('By Rotation - Attacks Off a Set', `Only attacks right after a set. ${scoutF.setter === 'all' ? 'All setters' : nm(scoutF.setter)}, ${passLbl}, where they set the ball in each rotation`,
       T(`<tr><th ${H}>Rot</th><th class="num" ${H}>Sets</th><th ${H}>Set distribution</th>${ATK_HEAD}<th ${H}>Top sets</th></tr>`, rotRows));
   P.pz = card('Set Distribution by Where the Pass Was Taken', `First-ball sets only, split by the serve they passed, ${filtLbl}${scoutF.pass === 'T' ? ' - pick a pass type (transition has no serve-receive pass)' : ''}`,
       pzRows ? T(sgHead('Pass taken in'), pzRows) : '<div class="empty">No first-ball sets for these filters.</div>');
@@ -9335,7 +9345,7 @@ function renderScoutDetail(name) {
 
   // -- helper: bar chart for set distribution -------------------------------
   function distBar(byZone) {
-    const total = (byZone.Left||0) + (byZone.Quick||0) + (byZone.Right||0) + (byZone.Dball||0) + (byZone.BIC||0);
+    const total = byZone.n || 0;
     if (!total) return '<span style="color:var(--text-dim);font-size:14px">No set data</span>';
     const bar = (label, val, color) => {
       const pct = Math.round(val/total*100);
@@ -9354,6 +9364,7 @@ function renderScoutDetail(name) {
       ${bar('Right', byZone.Right||0, SC_CAT_CLR.Right)}
       ${bar('D-ball', byZone.Dball||0, SC_CAT_CLR.Dball)}
       ${bar('BIC',   byZone.BIC||0,   SC_CAT_CLR.BIC)}
+      ${bar('Dump',  byZone.Dump||0,  SC_CAT_CLR.Dump)}
     </div>`;
   }
 
@@ -9361,12 +9372,13 @@ function renderScoutDetail(name) {
   function effColor(e) { return effTone(e, null, team ? team.eff : null); }
 
   // -- helper: rotation card (2 rows by 3 cols grid, order matches Excel: 4,3,2 / 5,6,1)
+  const rotSets = scRotSets(name);
   const ROT_ORDER = [1,2,3,4,5,6];   // 1 2 3 on top, 4 5 6 on the bottom (6 bottom-right)
   function rotCard(r) {
     const rv  = rots[String(r)] || {};
     const atk = rv.atk || {att:0,k:0,e:0,bk:0,eff:0,k_pct:0,by_zone:{}};
     const rcv = rv.rcv || {att:0,in_sys_pct:0,fbso_pct:0};
-    const set = rv.set || {att:0,by_zone:{}};
+    const set = rotSets[r] || {n:0};
     const hasData = atk.att > 0 || rcv.att > 0;
     if (!hasData) return `<div class="card-sm" style="opacity:0.4;min-height:260px">
       <div style="font-weight:700;font-size:20px;color:var(--text);margin-bottom:8px">Rotation ${r}</div>
@@ -9390,7 +9402,7 @@ function renderScoutDetail(name) {
 
       <!-- Set distribution -->
       <div style="font-size:13px;color:var(--text-muted);margin-bottom:6px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px">Set Dist</div>
-      ${distBar(set.by_zone)}
+      ${distBar(set)}
 
       <!-- Reception -->
       ${rcv.att > 0 ? `<div style="margin-top:12px;padding:8px 12px;background:rgba(254,188,24,0.06);border:1px solid rgba(254,188,24,0.12);border-radius:6px">
@@ -9469,7 +9481,8 @@ function renderScoutDetail(name) {
       </div>` : ''}
 
       <!-- Rotation Grid (2x3: 1 2 3 / 4 5 6) -->
-      <div class="section-title">Rotation Breakdown</div>
+      <div class="section-title">Rotation Breakdown - All Attacks</div>
+      <div style="font-size:13px;color:var(--text-muted);margin:-4px 0 10px">${SC_ALL_ATK_NOTE}</div>
       ${scColorKey()}
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-bottom:26px">
         ${ROT_ORDER.map(r => rotCard(r)).join('')}
