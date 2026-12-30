@@ -4375,7 +4375,7 @@ function _writePdf(win, { sections, filters, sessionLine, kpiHTML, dateStr, copi
   // Reports are handed to the print window as sources; it packs consecutive short reports
   // onto one portrait page (text stays >= 85% size), gives a long report its own page, and
   // scales each page to fill it (very wide single reports are turned sideways).
-  const srcs = copies.map((c, i) => c.sections.map(sec => `<div class="srcsec" data-copy="${i}" data-title="${esc(sec.title)}"${sec.nb ? ` data-nb="${sec.nb}"` : ''}${sec.min ? ` data-min="${sec.min}"` : ''}>${sec.html}</div>`).join('')).join('');
+  const srcs = copies.map((c, i) => c.sections.map(sec => `<div class="srcsec" data-copy="${i}" data-title="${esc(sec.title)}"${sec.nb ? ` data-nb="${sec.nb}"` : ''}${sec.solo ? ' data-solo="1"' : ''}${sec.min ? ` data-min="${sec.min}"` : ''}>${sec.html}</div>`).join('')).join('');
   const META = JSON.stringify({ dateStr, notes: !!notes, fill: fill || '', copies: copies.map(c => ({ filters: c.filters, kpi: c.kpiHTML || '',
     sessions: c.sessionLine ? '<b>Sessions:</b> ' + esc(c.sessionLine) : '' })) }).replace(/</g, '\\u003c');
   const lead = copies.map((c, i) => c.lead ? `<div class="tail lead" data-copy="${i}">${c.lead}</div>` : '').join('');   // ready-made first page of a copy
@@ -4438,6 +4438,7 @@ function _writePdf(win, { sections, filters, sessionLine, kpiHTML, dateStr, copi
   .stt th.num{text-align:right}
   .stset{margin-bottom:9px} .stset .sth{display:flex;align-items:baseline;gap:10px;margin-bottom:1px} .stset .sth b{font-size:11.5px;letter-spacing:.5px;text-transform:uppercase} .stset .sth span{font-size:9.5px;color:var(--text-muted)}
   .fit .stset td,.fit .stset th,.stset td,.stset th{padding:calc(var(--py,3px) - 1.5px) 6px!important;line-height:1.3} .stset td,.stset td span{font-size:10.5px!important} .stset td div[title]{font-size:9.5px!important} .stset th{font-size:9.5px!important}
+  .stset .sth.lg{display:block} .stset .sth.lg span{display:block;max-width:680px;white-space:normal;margin:2px 0 3px}
   .stsum{gap:22px!important;margin-bottom:9px!important} .stsum>div>div:nth-child(2){font-size:20px!important;line-height:1.15} .stsum>div:last-child>div:nth-child(2){font-size:10px!important;line-height:normal} .stsum>div:last-child>div:first-child,.stsum>div:last-child>div:last-child{margin:2px 0!important} .stsum>div>div:first-child,.stsum>div:last-child>div:last-child{font-size:10px!important}
   .xlsx-dim{color:var(--text-dim)} .num{text-align:right} .gold{color:var(--maroon)} .green{color:var(--green)} .red{color:var(--red)}
   .table-scroll{max-height:none!important;overflow:visible!important;box-shadow:none!important;border:none!important}
@@ -4504,7 +4505,7 @@ ${css || ''}${notes ? NOTE_CSS : ''}</style></head><body>
       var raw = blocksOf(el), withHd = raw.map(function(b){ return b.cloneNode(true); });
       var hd = document.createElement('div'); hd.className = 'sechd'; hd.textContent = el.dataset.title;
       if (withHd.length) { var w = document.createElement('div'); w.appendChild(hd); w.appendChild(withHd[0]); withHd[0] = w; } else withHd = [hd];
-      return { copy: +el.dataset.copy, title: el.dataset.title, nb: +el.dataset.nb || 200, min: +el.dataset.min || 0, raw: raw, rawS: raw.map(sizeOf), hd: withHd, hdS: withHd.map(sizeOf) };
+      return { copy: +el.dataset.copy, title: el.dataset.title, nb: +el.dataset.nb || 200, min: +el.dataset.min || 0, alone: +el.dataset.solo || 0, raw: raw, rawS: raw.map(sizeOf), hd: withHd, hdS: withHd.map(sizeOf) };
     });
     document.getElementById('srcs').remove();
     var many = secs.length > 1 || !!document.querySelector('.tail');
@@ -9004,7 +9005,7 @@ function _scTeamPdf(name, copy) {          // the Team report's PDF sections, fi
     ...(byPass ? [] : [{ title: `${name} - Overview and rotations`, html: _stRotTables(name) }]),
     { title: `${name} - Setting breakdown`, html: key.replace('font-size:9px', 'font-size:9.5px').replace('max-width:680px', 'max-width:690px') + slim(P.set), nb: 104, min: 0.88 },
   ];
-  if (P.pz || P.sz) sections.push({ title: `${name} - Where they passed and set from (vs jump spin / vs float / total)`, html: slim((byPass && copy.pass === 'T' ? '' : P.pz || '') + (P.sz || '')) });
+  if (P.pz || P.sz) sections.push({ title: `${name} - Where they passed and set from (vs jump spin / vs float / total)`, html: slim((byPass && copy.pass === 'T' ? '' : P.pz || '') + (P.sz || '')), solo: 1 });
   if (P.cross) sections.push({ title: `${name} - Where the pass went from each passing zone`, html: slim(P.cross) });
   if (P.ph && copy && !byPass) sections.push({ title: `${name} - Pass & Hit (vs jump spin / vs float / total)`, html: slim(P.ph) });
   sections.docTitle = `${name} - Team scouting report`;
@@ -9262,7 +9263,7 @@ function buildScoutSetting(name, asParts) {   // asParts = return the pieces (te
   const card = (title, sub, body) => `<div class="card-sm" style="padding:18px 20px;margin-bottom:18px">${title ? `<div style="font-size:15px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">${title}</div>` : ''}${sub ? `<div style="font-size:12px;color:var(--text-muted);margin-bottom:10px">${sub}</div>` : ''}${body}</div>`;
 
   // PDF: title and filters on one line, no frame or side padding, so the tables get the room (user, Dec 30, 2026: the text printed too small)
-  const cardS = asParts ? (title, sub, body) => `<div class="stset"><div class="sth"><b>${title}</b><span>${sub}</span></div>${body}</div>` : card;
+  const cardS = asParts ? (title, sub, body) => `<div class="stset"><div class="sth${sub.length > 130 ? ' lg' : ''}"><b>${title}</b><span>${sub}</span></div>${body}</div>` : card;
 
   if (!rows.length) return asParts ? { set: '<div class="empty">No sets match these filters.</div>' } : controls + '<div class="empty">No sets match these filters.</div>';
 
@@ -9295,11 +9296,11 @@ function buildScoutSetting(name, asParts) {   // asParts = return the pieces (te
   const pzOrder = ['5', '6', '1', '7', '8', '9', '4', '3', '2'].filter(k => byPZ[k]);
   // serve they passed: side by side vs jump spin / vs float, then the total
   const SGS = [['spin', 'vs Jump spin'], ['float', 'vs Float'], ['all', 'Total']];
-  const distBarS = o => distBar(o).replace('min-width:200px', 'min-width:110px');
+  const distBarS = o => { const h = distBar(o).replace('min-width:200px', 'min-width:110px'); return asParts ? h.replace(/>(\d+)%<\/div>/g, '>$1</div>') : h; };   // PDF: the short bars show 14, not 14%, so labels do not run together
   const sgCells = list => SGS.map(([g], i) => { const o = z(); (g === 'all' ? list : list.filter(r => r[12] === g)).forEach(r => add(o, r));
     return `<td class="num" style="${i ? '' : 'border-left:1px solid var(--border)'}${g === 'all' ? ';border-left:1px solid var(--border);font-weight:700' : ''}">${o.a || '-'}</td><td>${o.a ? distBarS(o) : ''}</td><td class="num" style="font-weight:700;color:${eClr(eff(o), o.a)}">${o.a ? fE(eff(o)) : '-'}</td>`; }).join('');
   const sgHead = (first, extra = '') => `<tr><th ${H}></th>${SGS.map(([g, l]) => `<th colspan="3" ${Hs('text-align:center;border-left:1px solid var(--border)')}>${l}</th>`).join('')}${extra ? `<th ${H}></th>` : ''}</tr>
-    <tr><th ${H}>${first}</th>${SGS.map(() => `<th class="num" ${Hs('border-left:1px solid var(--border)')}>Sets</th><th ${H}>Set distribution</th><th class="num" ${H}>EFF</th>`).join('')}${extra}</tr>`;
+    <tr><th ${H}>${first}</th>${SGS.map(() => `<th class="num" ${Hs('border-left:1px solid var(--border)')}>Sets</th><th ${H}>Set distribution${asParts ? ' %' : ''}</th><th class="num" ${H}>EFF</th>`).join('')}${extra}</tr>`;
   const pzRows = pzOrder.map(k => { const list = fbRows.filter(r => r[5] === k);
     return `<tr><td style="font-weight:600;white-space:nowrap">${SC_PASS_ZONE[k] || 'Zone ' + k}</td>${sgCells(list)}</tr>`; }).join('')
     + (fbRows.length ? `<tr style="border-top:1px solid var(--text)"><td style="font-weight:700">All zones</td>${sgCells(fbRows)}</tr>` : '');
@@ -9332,9 +9333,9 @@ function buildScoutSetting(name, asParts) {   // asParts = return the pieces (te
     </div>`;
   P.rot = cardS('By Rotation - Attacks Off a Set', `Only attacks right after a set. ${scoutF.setter === 'all' ? 'All setters' : nm(scoutF.setter)}, ${passLbl}, where they set the ball in each rotation`,
       T(`<tr><th ${H}>Rot</th><th class="num" ${H}>Sets</th><th ${H}>Set distribution</th>${ATK_HEAD}<th ${H}>Top sets</th></tr>`, rotRows));
-  P.pz = card('Set Distribution by Where the Pass Was Taken', `First-ball sets only, split by the serve they passed, ${filtLbl}${scoutF.pass === 'T' ? ' - pick a pass type (transition has no serve-receive pass)' : ''}`,
+  P.pz = cardS('Set Distribution by Where the Pass Was Taken', `First-ball sets only, split by the serve they passed, ${filtLbl}${scoutF.pass === 'T' ? ' - pick a pass type (transition has no serve-receive pass)' : ''}`,
       pzRows ? T(sgHead('Pass taken in'), pzRows) : '<div class="empty">No first-ball sets for these filters.</div>');
-  P.sz = card('Set Distribution by Where the Pass Went', `Side of their court the setter set from, facing the net. On the net = the front zones (4, 3, 2); off the net = everything behind them, deep passes included. ${filtLbl}. vs Jump spin / vs Float count first-ball sets only; Total = every set in these filters (incl. transition).`,
+  P.sz = cardS('Set Distribution by Where the Pass Went', `Side of their court the setter set from, facing the net. On the net = the front zones (4, 3, 2); off the net = everything behind them, deep passes included. ${filtLbl}. vs Jump spin / vs Float count first-ball sets only; Total = every set in these filters (incl. transition).`,
       szRows ? T(sgHead('Setter set from', `<th class="num" ${H}>Share</th>`), szRows) : '<div class="empty">No set locations coded.</div>');
   const crossSub = `First-ball passes, % of passes from that zone that the setter played from each spot. On = on the net (left 4, middle 3, right 2); Off = off the net (left 5 + 7, middle 6 + 8, right 1 + 9), vs jump spin / vs float / total, ${filtLbl}${slLimited(name) ? '. Counts passes by the scouting list, whoever hit' : ''}`;
   P.cross = cross ? card('Where the Pass Went From Each Passing Zone', crossSub, cross) : '';

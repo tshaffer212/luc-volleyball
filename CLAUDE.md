@@ -401,6 +401,8 @@ The header button opens a menu (`srMenu()`, `srToggle()`) with three choices (us
   `buildScoutSetting()` uses compact cards (`cardS`, `.stset`, `.stsum`): title + filters on one line, no frame.
 - Team PDF sections can carry `nb` (Coach notes height, 104 here instead of 200) and `min` (smallest text scale): below `min`,
   `__runFit()` puts the rest on a "(continued)" page instead of shrinking. No current opponent needs it.
+- "Where they passed and set from" uses the same compact cards. Its section has `solo` so it is never merged with the next page (merged, the
+  text shrinks), and its short bars print 14 instead of 14% (the header says %), because the labels ran into each other.
 - Scouting PDF tables have class `stt` so number headers sit over their numbers (`.data-table th` was left aligned in print).
 
 ### Scouting player tab ("Player scouting" view)
