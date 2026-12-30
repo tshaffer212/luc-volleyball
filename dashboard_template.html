@@ -4378,6 +4378,7 @@ function _writePdf(win, { sections, filters, sessionLine, kpiHTML, dateStr, copi
   const srcs = copies.map((c, i) => c.sections.map(sec => `<div class="srcsec" data-copy="${i}" data-title="${esc(sec.title)}">${sec.html}</div>`).join('')).join('');
   const META = JSON.stringify({ dateStr, notes: !!notes, fill: fill || '', copies: copies.map(c => ({ filters: c.filters, kpi: c.kpiHTML || '',
     sessions: c.sessionLine ? '<b>Sessions:</b> ' + esc(c.sessionLine) : '' })) }).replace(/</g, '\\u003c');
+  const lead = copies.map((c, i) => c.lead ? `<div class="tail lead" data-copy="${i}">${c.lead}</div>` : '').join('');   // ready-made first page of a copy
   const ready = copies.map((c, i) => c.pages?.length ? `<div class="tail" data-copy="${i}">${c.pages.join('')}</div>` : '').join('');
 
   const html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
@@ -4446,7 +4447,7 @@ function _writePdf(win, { sections, filters, sessionLine, kpiHTML, dateStr, copi
   #srcs{position:absolute;left:-99999px;top:0;width:4000px}
   #srcs .srcsec{width:max-content}
 ${css || ''}${notes ? NOTE_CSS : ''}</style></head><body>
-<div id="srcs">${srcs}</div>${front ? `<div class="tail" id="front">${front}</div>` : ''}${ready}
+<div id="srcs">${srcs}</div>${front ? `<div class="tail" id="front">${front}</div>` : ''}${lead}${ready}
 <script>
   var META = ${META};
   function __runFit() {
@@ -4519,6 +4520,8 @@ ${css || ''}${notes ? NOTE_CSS : ''}</style></head><body>
     }
     var allSecs = secs;
     META.copies.forEach(function(C, ci) {
+    var ld = document.querySelector('.tail.lead[data-copy="' + ci + '"]');
+    if (ld) document.body.appendChild(ld);
     var secs = allSecs.filter(function(x){ return x.copy === ci; });
     var avail = [true, false].map(function(first) {
       var t = makeSheet(['x'], first, C); var r = { w: t.body.clientWidth - 30, h: t.body.clientHeight - 14 }; t.sheet.remove(); return r;
@@ -4561,7 +4564,7 @@ ${css || ''}${notes ? NOTE_CSS : ''}</style></head><body>
       for (var it = 0; it < 10; it++) { var mid = (lo + hi) / 2; box.style.setProperty('--py', mid + 'px'); if (box.offsetHeight * best.s <= aH2) lo = mid; else hi = mid; }
       box.style.setProperty('--py', lo + 'px');
     });
-    var own = document.querySelector('.tail[data-copy="' + ci + '"]');
+    var own = document.querySelector('.tail:not(.lead)[data-copy="' + ci + '"]');
     if (own) document.body.appendChild(own);      // its ready-made pages follow its fitted ones
     });
     meas.remove();
@@ -8944,9 +8947,9 @@ function _scTeamPdf(name, copy) {          // the Team report's PDF sections, fi
   sections.docTitle = `${name} - Team scouting report`;
   const passLbl = (SC_PASS.find(p => p[0] === scoutF.pass) || [])[1] || 'All sets';
   const setterLbl = scoutF.setter === 'all' ? 'All setters' : `#${scoutF.setter} ${rs.setting?.names?.[scoutF.setter] || ''}`;
-  const filters = `${copy ? `<span><b>Copy:</b> ${copy.label}</span>` : ''}<span><b>Opponent:</b> ${name}</span><span><b>Season:</b> ${season === 'all' ? 'All seasons' : season}</span>${scRZ() ? '<span><b>Situation:</b> RED ZONE ONLY (leader at 20+, 10+ in set 5, within 3)</span>' : ''}<span><b>Matches:</b> ${scFiltered() ? scFileList(name).filter(f => !scFiles || scFiles.has(f.fi)).map(scFileLabel).join(', ') : 'all ' + os.files}</span>`
-    + `<span><b>Setting breakdown:</b> ${setterLbl}, ${scoutF.rot === 'all' ? 'all rotations' : 'Rotation ' + scoutF.rot}, ${passLbl}</span>` + slPdfLine(name);
-  return { sections, filters, sessionLine: '', kpiHTML: byPass ? '' : kpi,
+  const filters0 = `${copy ? `<span><b>Copy:</b> ${copy.label}</span>` : ''}<span><b>Opponent:</b> ${name}</span><span><b>Season:</b> ${season === 'all' ? 'All seasons' : season}</span>${scRZ() ? '<span><b>Situation:</b> RED ZONE ONLY (leader at 20+, 10+ in set 5, within 3)</span>' : ''}<span><b>Matches:</b> ${scFiltered() ? scFileList(name).filter(f => !scFiles || scFiles.has(f.fi)).map(scFileLabel).join(', ') : 'all ' + os.files}</span>`;
+  const filters = filters0 + `<span><b>Setting breakdown:</b> ${setterLbl}, ${scoutF.rot === 'all' ? 'all rotations' : 'Rotation ' + scoutF.rot}, ${passLbl}</span>` + slPdfLine(name);
+  return { sections, filters, rotFilters: filters0 + slPdfLine(name), sessionLine: '', kpiHTML: byPass ? '' : kpi,
     dateStr: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) };
 }
 function exportScoutTeamPDF() {
@@ -8962,13 +8965,51 @@ function exportScoutTeamPDF() {
 // chosen in Setter locations. Every tab's filters apply (the full report sets its own pass / red zone filters).
 function _srCss() {
   const scope = (css, cls) => css.replace(/([^{}]+)\{/g, (m, sel) => sel.split(',').map(x => `\n  ${cls} ${x.trim()}`).join(',') + '{');
-  return scope(SP_PDF_CSS, '.xp') + scope(SM_PDF_CSS, '.xm') + `
+  return scope(SP_PDF_CSS, '.xp') + scope(SM_PDF_CSS, '.xm') + SR_ROT_CSS + `
   .tail .pg{width:720px;height:960px;overflow:hidden;display:flex;flex-direction:column;margin:0 auto;background:#fff;page-break-after:always;break-after:page}
   .tail:last-child .pg:last-child{page-break-after:auto;break-after:auto}
   .tail .xp{gap:8px;font-size:9px} .tail .xm{gap:10px;align-items:center;font-size:16px}
   @media screen{.tail .pg{margin:12px auto;box-shadow:0 2px 10px rgba(0,0,0,.35)}}
 `;
 }
+// Front page of the scouting report (user, Dec 30, 2026): the six rotation boxes from the Team report page, all on one page
+function _srRotPage(name, parts, notes) {
+  const agg = scAgg(name), rots = agg.rotations || {}, sets = scRotSets(name), team = agg.team;
+  if (![1, 2, 3, 4, 5, 6].some(r => rots[r]?.atk?.att || rots[r]?.rcv?.att)) return '';
+  const v = x => x === null || x === undefined ? '-' : x + '%';
+  const note = notes ? noteBox('Coach notes', 'flex:1;min-height:60px') : '';     // one under each rotation (user), instead of one for the page
+  const card = r => {
+    const a = rots[r]?.atk || {}, rc = rots[r]?.rcv || {}, bz = sets[r] || { n: 0 };
+    const head = `<div class="rh"><b>Rotation ${r}</b><span>${a.att || 0} atk, ${rc.att || 0} rcv</span></div>`;
+    if (!a.att && !rc.att) return `<div class="rc">${head}<div class="nd">No data</div>${note}</div>`;
+    const st = (l, x, o) => `<div><i>${l}</i><span style="${o || ''}">${x}</span></div>`;
+    const bars = SC_CATS.map(c => [c, bz.n ? Math.round((bz[c] || 0) / bz.n * 100) : 0]).filter(([, p]) => p)
+      .map(([c, p]) => `<div class="br"><span>${SM_CAT_SHORT[c]}</span><div class="bt"><div style="width:${p}%;background:${SC_CAT_CLR[c]}"></div></div><span>${p}%</span></div>`).join('');
+    const row = (l, b) => `<td>${l}</td><td>${b?.att || '-'}</td><td>${b?.att ? v(b.in_sys_pct) : '-'}</td><td>${b?.att ? v(b.fbso_pct) : '-'}</td>`;
+    return `<div class="rc">${head}
+      <div class="rs">${st('K%', a.att ? a.k_pct + '%' : '-', 'font-weight:600')}${st('Eff', a.att ? fmtEff3(a.eff) : '-', `font-weight:600;color:${a.att ? effTone(a.eff, null, team ? team.eff : null) : 'inherit'}`)}${st('K', a.k || 0)}${st('E', a.e || 0)}${st('BK', a.bk || 0)}</div>
+      <div class="sl">Set dist</div>${bars || '<div class="nd">No set data</div>'}
+      ${rc.att ? `<table><tr><th>Receiving</th><th>Rcv</th><th>In-Sys%</th><th>FBSO%</th></tr><tr>${row('vs Spin', rc.by?.spin)}</tr><tr>${row('vs Float', rc.by?.float)}</tr><tr class="tt">${row('Total', rc)}</tr></table>` : ''}${note}</div>`;
+  };
+  return `<div class="pg xr${notes ? ' xrn' : ''}"><div class="pdf-hdr"><div><div class="pdf-hdr-title">Loyola Men's Volleyball</div><div class="pdf-hdr-sub">${name} - Rotations</div></div><div class="pdf-date">Generated ${parts.dateStr}, <span class="pno"></span></div></div>
+  <div class="pdf-filters">${parts.rotFilters}</div>
+  <div class="rg">${[1, 2, 3, 4, 5, 6].map(card).join('')}</div>
+  <div class="rn">${SC_ALL_ATK_NOTE}</div></div>`;
+}
+const SR_ROT_CSS = `
+  .xr .rg{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 12px;padding:14px 2px 8px;flex:none}
+  .xr .rc{border:1px solid var(--border);border-top:3px solid var(--maroon);padding:14px 12px}
+  .xr .rh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:9px} .xr .rh b{font-size:17px} .xr .rh span{font-size:10.5px;color:var(--text-dim)}
+  .xr .rs{display:flex;justify-content:space-between;background:var(--surface3);border-radius:5px;padding:9px 10px;margin-bottom:13px;font-size:13px} .xr .rs i{display:block;font-style:normal;color:var(--text-muted);font-size:11px}
+  .xr .sl{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted);margin-bottom:7px}
+  .xr .br{display:flex;align-items:center;gap:6px;margin-bottom:8px;font-size:11.5px;color:var(--text-muted)} .xr .br>span:first-child{width:40px} .xr .br>span:last-child{width:30px;text-align:right}
+  .xr .bt{flex:1;height:17px;background:var(--surface3);border-radius:3px;overflow:hidden} .xr .bt div{height:100%;border-radius:3px}
+  .xr table{width:100%;border-collapse:collapse;margin-top:13px;background:#fffaf0;outline:1px solid #f3e7cc;font-size:11.5px}
+  .xr th{font-size:8.5px;font-weight:400;text-transform:uppercase;letter-spacing:.2px;color:var(--text-muted);padding:6px 6px 2px;text-align:right} .xr td{padding:3px 6px;text-align:right} .xr th:first-child,.xr td:first-child{text-align:left} .xr td:first-child{color:var(--text-muted)}
+  .xr .tt td{font-weight:700;border-top:1px solid var(--border);padding-bottom:6px;color:var(--text)}
+  .xr .rn{font-size:9px;color:var(--text-muted);line-height:1.4;padding:2px 2px 8px} .xr .nd{font-size:11px;color:var(--text-dim)}
+  .xrn .rg{flex:1;min-height:0;grid-auto-rows:1fr;gap:10px 12px;padding-top:10px;padding-bottom:6px} .xrn .rc{display:flex;flex-direction:column} .xr.xrn .nb{margin-top:9px} .xrn .rc{padding:9px 12px} .xrn .rh,.xrn .rs{margin-bottom:7px} .xrn .rs{padding:5px 10px} .xrn .sl,.xrn .br{margin-bottom:4px} .xrn .bt{height:14px} .xrn table{margin-top:8px} .xrn td{padding-top:1px;padding-bottom:1px}
+`;
 function _srInit(name) {                 // default choices for a tab that was not opened yet
   if (scoutPF.opp !== name) buildScoutPlayers(name);
   if (scoutMap.opp !== name) buildScoutSetterMap(name);
@@ -8989,6 +9030,7 @@ function exportScoutReportPDF(notes) {
   const parts = _scTeamPdf(name); if (!parts) return;
   _srInit(name);
   parts.sections.docTitle = `${name} - Scouting report${notes ? ' with notes' : ''}`;
+  parts.lead = _srRotPage(name, parts, notes);
   parts.pages = _srPages(name, notes);
   const win = _srWindow(); if (!win) return;
   _writePdf(win, { sections: parts.sections, copies: [parts], css: _srCss(), dateStr: parts.dateStr, notes, fill: notes ? parts.sections.docTitle.replace(/[\\/:*?"<>|]+/g, ' ') + '.pdf' : '' });
@@ -8997,7 +9039,7 @@ function exportScoutReportPDF(notes) {
 // Full report for offline use (user, Dec 29, 2026): Total and Red zone, each with every pass and then in system, out of system,
 // FBSO and transition = 10 copies of the Team report + Setter locations only (no player report)
 const SR_COPIES = [
-  ['all', 'All passes', 'Every set and attack. Also has rotation totals, receiving and Pass & Hit.'],
+  ['all', 'All passes', 'Every set and attack. Also has the rotation boxes, rotation totals, receiving and Pass & Hit.'],
   ['insys', 'In system', 'Perfect and good passes (coded # and +)'],
   ['oos', 'Out of system', 'Poor passes and overpasses (coded - and /)'],
   ['fb', 'FBSO (first-ball sideout)', 'Their first set and attack after receiving serve, off any pass'],
@@ -9021,6 +9063,7 @@ function exportScoutFullPDF() {
         const M = smBase(name), maps = (M ? smGroups(M) : []).filter(g => g.rows.length);
         parts.pages = _smPdfPages(name, maps, () => `${copy.label} - <span class="pno"></span>`);
         dateStr = parts.dateStr || dateStr;
+        if (pass === 'all' && parts.sections.length) parts.lead = _srRotPage(name, parts);
         const some = maps.length || (parts.sections.length && (pass !== 'all' || scAgg(name).team));
         if (!some) return `<tr><td>${lbl}</td><td>${def}</td><td>No data</td></tr>`;
         copies.push(parts); const i = copies.length - 1;
@@ -9034,7 +9077,7 @@ function exportScoutFullPDF() {
   const front = `<div class="pg ct"><div class="k">Loyola Men's Volleyball</div><h1>${name} - Full scouting report</h1>
     <p>${dateStr} - ${season === 'all' ? 'All seasons' : season} - ${L.length} match${L.length === 1 ? '' : 'es'}: ${L.map(scFileLabel).join(', ')}${slLimited(name) ? ` - ${slLabel(name)}` : ''}</p>
     ${blocks.join('')}
-    <p class="n">Medium passes (coded !) are in neither in system nor out of system, the same as on the dashboard. Rotation totals, receiving and Pass & Hit cannot be split by pass type, so they are only in the two all-pass reports.</p></div>`;
+    <p class="n">Medium passes (coded !) are in neither in system nor out of system, the same as on the dashboard. The rotation boxes, rotation totals, receiving and Pass & Hit cannot be split by pass type, so they are only in the two all-pass reports.</p></div>`;
   const css = _srCss() + `
   .ct h1{font-family:var(--serif);font-size:26px;margin:2px 0 6px} .ct h2{font-family:var(--serif);font-size:17px;color:var(--maroon);margin:14px 0 2px} .ct .k{font-size:9px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase;color:var(--maroon)}
   .ct p{font-size:10.5px;color:var(--text-muted);line-height:1.4} .ct table{border-collapse:collapse;width:100%;margin-top:6px} .ct th{font-size:9px;text-align:left;color:var(--text-muted);border-bottom:1px solid var(--text);padding:3px 4px}
@@ -9054,7 +9097,7 @@ function srMenu() {
   const opt = (fn, t, d) => `<button class="sr-opt" onclick="${fn}"><b>${t}</b><span>${d}</span></button>`;
   return `<div id="sr-wrap"><button class="scout-back" onclick="srToggle(event)" title="Team report, player scouting and setter locations in one PDF">Export scouting report to PDF</button>
     <div id="sr-panel" class="pp-panel" style="display:none">`
-    + opt('exportScoutReportPDF()', 'Plain PDF', 'Team report, player report and setter locations, with the filters you have set.')
+    + opt('exportScoutReportPDF()', 'Plain PDF', 'Rotation boxes on the front page, then team report, player report and setter locations, with the filters you have set.')
     + opt('exportScoutReportPDF(true)', 'PDF with note boxes', 'The same report with boxes to type in, or to write in by hand.')
     + opt('exportScoutFullPDF()', 'Full report for offline use', 'Team report and setter locations only: total and red zone, each with all passes, in system, out of system, FBSO and transition.')
     + `<div class="pp-empty">Player report: the ones checked in Player scouting, or everyone on the scouting list if none are checked.</div></div></div>`;

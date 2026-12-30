@@ -367,6 +367,11 @@ subs). Players = those checked in Player scouting, or everyone on the scouting l
 in Setter locations. All filters and the Scouting list apply. Team pages are fitted by `_writePdf()`; player and map pages are
 handed over ready-made as `tail` (`_spPdfPages()`, `_smPdfPages()`, `SP_PDF_CSS`, `SM_PDF_CSS`, shared with the single-tab PDFs,
 which are unchanged). Backup: `archive/before-scouting-report-pdf-2026-12-29/`.
+Front page (user, Dec 30, 2026) = the six rotation boxes of the Team report page, all on one page: `_srRotPage()` + `SR_ROT_CSS`,
+handed to `_writePdf()` as `lead` (a ready-made page before a copy's fitted ones). Same numbers as `rotCard()`, so change both
+together. In the note-box PDF each rotation has its own small Coach notes box (user) instead of one box for the page. In the full
+report it opens the Total and the Red zone part, after the contents page. The single-tab Team report PDF does not have it.
+Backup: `archive/before-rotation-front-page-2026-12-30/`.
 The header button opens a menu (`srMenu()`, `srToggle()`) with three choices (user, Dec 29, 2026):
 - Plain PDF = `exportScoutReportPDF()`, as above.
 - PDF with note boxes = `exportScoutReportPDF(true)`: same content, blank Coach notes box on every page (players also get
