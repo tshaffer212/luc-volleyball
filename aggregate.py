@@ -1547,7 +1547,7 @@ def add_virtual_players(output, sets_out):
 # Name spelling fixes: rosters typed wrong in the DVW files. Applied to every roster and action as soon as
 # the data is loaded, so the dashboard, reports, PDFs and player portal all show the right spelling.
 # (Renaming a current player also moves his portal password: rename his key in private/player_passwords.json.)
-NAME_FIXES = {'Stainslaw': 'Stanislaw'}
+NAME_FIXES = {'Stainslaw': 'Stanislaw', 'Kally': 'Kelly'}
 
 def fix_names(raw):
     if not NAME_FIXES:
@@ -1675,6 +1675,8 @@ def main(raw_path, out_path):
             # (num, variant) — safe here since name_canon lookup happens per (num, name)
             # and a season-scoped override's variant name doesn't occur in other seasons.
             name_canon[(num, old)] = correct_name
+            # The fuzzy match above may have picked the misspelling as canonical; don't let it undo the override.
+            name_canon.pop((num, correct_name), None)
 
     # Apply manual position overrides — force correct position_code regardless
     # of what a particular DVW file happened to record.

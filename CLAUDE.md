@@ -40,7 +40,8 @@ Whenever a table or row displays Kills (K), Errors (E), and Attempts (Att) toget
 
 DVW rosters sometimes misspell names. `NAME_FIXES` in aggregate.py (`fix_names()`, run right after loading
 volleyball_data.json) corrects every roster and action, so all pages and the portal use the fixed spelling.
-Current: Stainslaw -> Stanislaw (#9 Chacinski). When renaming a current player, also rename his key in
+Current: Stainslaw -> Stanislaw (#9 Chacinski), Kally -> Kelly (#3 Matt Kelly, user: always Kelly, Dec 30, 2026).
+Backup: `archive/before-matt-kelly-name-2026-12-30/`. When renaming a current player, also rename his key in
 `private/player_passwords.json` so he keeps the same portal password (his portal file id changes with the name).
 
 ---
