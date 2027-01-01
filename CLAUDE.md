@@ -471,6 +471,16 @@ It uses the same rotation the pages show: match files = coded setter zone (lineu
 `fix_right_side_typos()`), scout files = setter's lineup position. Fixes are listed in `combo_fixes`
 and printed when aggregate.py runs. Rotation boxes are labeled "Rotation 1" ... "Rotation 6".
 
+### Player tab red zone lines (Jan 1, 2027, user request)
+Under each stat of a coach-dashboard player profile, a small `.pl-rz` line shows the same stat from red zone rallies only
+(same definition and slices as the Reports filter). `plRedZone()` -> `plRzRun()` swaps the `rz` / `<set>rz` slices of
+`dashboard_sets.json` into DATA and runs the tab's own functions, so a new stat needs no separate formula; `Z` / `ZA` /
+`zl()` / `zt()` in renderPlayerDetail draw the lines. The file loads when the Player tab opens (`plRzLoad()`). Matches
+only (practice files have no score): Practices shows none, Both counts matches only. Points Added uses the season's
+touch values and no Competition. Left out: Competition, rank and #1 in Skill rankings, trend charts, and the one-page
+player PDF (the lines would shrink its text by about a fifth). Not in the player portal. Harness view `player_<n>_rz`.
+Backup: `archive/before-player-red-zone-2027-01-01/`.
+
 ### Player tab session checklist
 The Player tab's session filter is a checklist (Nov 27, 2026), not a single-session dropdown: `plSessions` = null
 (all sessions in view) or a Set of session ids; `plSessList` = the player's sessions for the Matches / Practices /
