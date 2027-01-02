@@ -450,7 +450,9 @@ function roleTotals() {
   }
   return t;
 }
-const does = k => (RT[k] || 0) >= (ROLE_MIN[k] || 30);
+// Core skills show from the first touch: serving for everyone, passing for outsides and liberos (a new season starts small).
+const isPasser = () => PD.player.lib || PD.player.pos === '1' || PD.player.pos === '2';
+const does = k => (RT[k] || 0) >= (k === 'S' || (k === 'R' && isPasser()) ? 1 : ROLE_MIN[k] || 30);
 
 // -- Main render --------------------------------------------------------------
 let AG = null;

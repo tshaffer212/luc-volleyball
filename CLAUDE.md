@@ -616,6 +616,9 @@ rotation on balls they set (`match_rot_stats.setter_rot` from `aggregate.py`) in
   to `portal_extra.json` (`setter_atk_q`, git-ignored, NOT in dashboard_data so dashboard.html stays small);
   build_player_portal.py uses it instead of the bucket-less `setter_attacks` for practices. The coach
   dashboard's Reports setter breakdown still uses match data only (match_rot_stats).
+- Sections by role (`does()` in players.html): a skill shows once he has 30 touches in the chosen season (15 for
+  blocks / digs / free balls), except serving (everyone) and passing (outsides + liberos), which show from the first
+  touch (user, Jan 1, 2027: new seasons start small). Backup: `archive/before-early-season-passing-2027-01-01/`.
 - Portal PDF printouts (`exportPortalPDF`, Nov 30, 2026: "more readable"): bigger base text (tables 11.5px, headers
   9px, titles / KPIs up too) and no squeezing: a report prints at 90%+ of that size (`MIN_S`) and continues on the
   next page(s) as "Report (cont.)" when it doesn't fit; small reports are capped at 130% (`MAX_S`, was 220%);
